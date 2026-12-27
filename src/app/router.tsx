@@ -43,7 +43,7 @@ function HomePage() {
   return (
     <main className="landing-page">
       <header className="landing-nav">
-        <Link className="brand" to="/" aria-label="DUYOG home"><span className="brand-mark">d.</span><span>DUYOG</span></Link>
+        <Link className="brand" to="/" aria-label="DUYOG home"><img className="landing-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link>
         <div className="landing-nav-links"><a href="#how-it-works">How it works</a><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="hero-section">

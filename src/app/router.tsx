@@ -38,6 +38,8 @@ const OrganizationMembersPage = lazy(() => import('../features/organizations/org
 const DashboardPage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.DashboardPage })))
 const ProfilePage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.ProfilePage })))
 const AdminPage = lazy(() => import('../features/admin/admin-page').then((module) => ({ default: module.AdminPage })))
+const TermsPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.TermsPage })))
+const PrivacyPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.PrivacyPage })))
 
 function HomePage() {
   return (
@@ -71,7 +73,7 @@ function HomePage() {
         <div className="value-item"><span className="value-icon"><Radio size={19} /></span><div><b>In step, live</b><small>The leader moves. Everyone follows.</small></div></div>
         <div className="value-item"><span className="value-icon"><UsersRound size={19} /></span><div><b>Your whole team</b><small>Made for every role on the platform.</small></div></div>
       </section>
-      <footer className="landing-footer"><span>DUYOG <span className="footer-tagline">· Duyog sa Pagdayeg</span></span><span>For the team behind the song.</span></footer>
+      <footer className="landing-footer"><span>DUYOG <span className="footer-tagline">· Duyog sa Pagdayeg</span></span><span>For the team behind the song.</span><nav className="landing-footer-links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></nav></footer>
     </main>
   )
 }
@@ -101,6 +103,8 @@ export const router = createBrowserRouter([
   { element: <RootLayout />, children: [
   { path: '/', element: <HomePage /> },
   { path: '/login', element: <LoginPage /> },
+  { path: '/terms', element: <TermsPage /> },
+  { path: '/privacy', element: <PrivacyPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },

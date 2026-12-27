@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, ArrowUpRight, Building2, Check, LoaderCircle, Music2, Plus, Settings2, UsersRound } from 'lucide-react'
+import { z } from 'zod'
+import { ButtonLink } from '../../components/ui/button'
+import { supabase } from '../../lib/supabase/client'
+import { useAuth } from '../auth/auth-provider'
+
+type Organization = { id: string; name: string; description: string | null; location: string | null; logo_url?: string | null; owner_id?: string; created_at?: string }
+type OrganizationMember = { id: string; user_id: string; role: string; created_at: string; full_name?: string; display_name?: string }
+type SharedSong = { id: string; title: string; artist: string | null; original_key: string | null; bpm: number | null }
+type SharedPlaylistTemplate = { id: string; name: string; updated_at: string; songCount: number }
+
+function OrgTopbar({ organizationName }: { organizationName?: string }) {
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{organizationName || 'Organizations'}</span></nav></header>
+}
+function OrgError({ children }: { children: string }) { return <div className="song-error" role="alert">{children}</div> }
+
+export function OrganizationListPage() {
+  const [organizations, setOrganizations] = useState<Organization[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Connect Supabase to load organizations.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const { data, error: fetchError } = await supabase.from('organizations').select('id,name,description,location,created_at').order('created_at', { ascending: false })
+    if (fetchError) setError(fetchError.message)
+    else setOrganizations(data ?? [])
+    setLoading(false)
+  }, [])
+  useEffect(() => { void load() }, [load])
+  return <main className="song-page"><OrgTopbar /><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> CHURCHES & TEAMS</p><h1>Organizations</h1><p className="song-subtitle">Share a song library and coordinate rooms with your organization.</p></div><ButtonLink to="/organizations/create" size="lg"><Plus size={16} /> New organization</ButtonLink></div>{error && <OrgError>{error}</OrgError>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading organizations…</div> : organizations.length ? <div className="room-grid">{organizations.map((organization) => <Link className="room-card org-card" key={organization.id} to={`/organizations/${organization.id}`}><div className="room-card-top"><span className="room-card-index">ORGANIZATION</span><Building2 size={15} /></div><h2>{organization.name}</h2><p>{organization.description || organization.location || 'Shared worship workspace'}</p><div className="room-card-bottom"><span>Open organization</span><ArrowUpRight size={15} /></div></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><Building2 size={21} /></span><h2>Start an organization.</h2><p>Bring your church’s songs and worship rooms into one shared space.</p><ButtonLink to="/organizations/create"><Plus size={15} /> Create an organization</ButtonLink></div>}</div></main>
+}
+
+const organizationSchema = z.object({ name: z.string().trim().min(2, 'Organization name needs at least 2 characters.'), description: z.string(), location: z.string() })
+export function OrganizationCreatePage() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [location, setLocation] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError('')
+    const parsed = organizationSchema.safeParse({ name, description, location })
+    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check organization details.'); return }
+    if (!supabase || !user) { setError('Connect Supabase and sign in before creating an organization.'); return }
+    setPending(true)
+    const { data, error: createError } = await supabase.from('organizations').insert({ owner_id: user.id, name: parsed.data.name, description: parsed.data.description || null, location: parsed.data.location || null }).select('id').single()
+    if (createError || !data) { setPending(false); setError(createError?.message ?? 'Organization could not be created.'); return }
+    const { error: membershipError } = await supabase.from('organization_members').insert({ organization_id: data.id, user_id: user.id, role: 'owner' })
+    setPending(false)
+    if (membershipError) { setError(`Organization created, but owner membership setup needs attention: ${membershipError.message}`); navigate(`/organizations/${data.id}`, { replace: true }); return }
+    navigate(`/organizations/${data.id}`, { replace: true })
+  }
+  return <main className="song-page"><OrgTopbar /><div className="song-content org-form-content"><Link className="song-back" to="/organizations"><ArrowLeft size={14} /> Organizations</Link><p className="eyebrow"><span className="eyebrow-dot" /> SHARED WORSHIP SPACE</p><h1>Create an organization.</h1><p className="song-subtitle">Organization membership and room membership remain separate.</p><form className="room-form" onSubmit={submit} noValidate><label className="editor-field"><span>Organization name <b>*</b></span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Church or worship team" /></label><label className="editor-field"><span>Description</span><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="A little about your community" /></label><label className="editor-field"><span>Location</span><input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="City or area" /></label>{error && <OrgError>{error}</OrgError>}<div className="room-form-footer"><span>You’ll be the organization owner.</span><button className="button button-primary" disabled={pending}>{pending && <LoaderCircle className="spin" size={15} />} Create organization <ArrowUpRight size={14} /></button></div></form></div></main>
+}
+
+function OrganizationSettings({ organization, canManage, onSaved }: { organization: Organization; canManage: boolean; onSaved: (organization: Organization) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(organization.name)
+  const [description, setDescription] = useState(organization.description ?? '')
+  const [location, setLocation] = useState(organization.location ?? '')
+  const [logoUrl, setLogoUrl] = useState(organization.logo_url ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const schema = z.object({ name: z.string().trim().min(2, 'Organization name needs at least 2 characters.'), description: z.string(), location: z.string(), logoUrl: z.string().trim().url('Enter a valid image URL.').or(z.literal('')) })
+  if (!canManage) return null
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(''); setMessage('')
+    const parsed = schema.safeParse({ name, description, location, logoUrl })
+    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check organization details.'); return }
+    if (!supabase) { setError('Connect Supabase before saving organization details.'); return }
+    setSaving(true)
+    const values = { name: parsed.data.name, description: parsed.data.description.trim() || null, location: parsed.data.location.trim() || null, logo_url: parsed.data.logoUrl || null }
+    const { error: saveError } = await supabase.from('organizations').update(values).eq('id', organization.id)
+    setSaving(false)
+    if (saveError) setError(saveError.message)
+    else { onSaved({ ...organization, ...values }); setMessage('Organization details saved.'); setEditing(false) }
+  }
+  return <section className="org-settings-panel"><header><span className="org-settings-avatar">{organization.logo_url ? <img src={organization.logo_url} alt="" /> : <Building2 size={17} />}</span><div><span className="panel-step">ORGANIZATION DETAILS</span><h2>Profile and identity</h2></div><button className="button button-ghost" onClick={() => { setEditing((current) => !current); setError(''); setMessage('') }}><Settings2 size={14} /> {editing ? 'Cancel edit' : 'Edit details'}</button></header>{editing && <form className="org-settings-form" onSubmit={(event) => void save(event)}><label className="editor-field"><span>Organization name</span><input required value={name} onChange={(event) => setName(event.target.value)} /></label><label className="editor-field"><span>Description</span><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} /></label><label className="editor-field"><span>Location</span><input value={location} onChange={(event) => setLocation(event.target.value)} /></label><label className="editor-field"><span>Logo image URL</span><input type="url" value={logoUrl} onChange={(event) => setLogoUrl(event.target.value)} placeholder="https://…" /><small>Use a public image URL. Supabase Storage upload is not configured yet.</small></label>{logoUrl && <img className="org-logo-preview" src={logoUrl} alt="Organization logo preview" />}{error && <OrgError>{error}</OrgError>}<footer><button className="button button-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={14} /> : null} Save organization</button></footer></form>}{message && <small className="org-settings-message">{message}</small>}</section>
+}
+
+export function OrganizationDetailPage() {
+  const { id = '' } = useParams()
+  const { user } = useAuth()
+  const [organization, setOrganization] = useState<Organization | null>(null)
+  const [members, setMembers] = useState<OrganizationMember[]>([])
+  const [songs, setSongs] = useState<SharedSong[]>([])
+  const [playlists, setPlaylists] = useState<SharedPlaylistTemplate[]>([])
+  const [roomCount, setRoomCount] = useState(0)
+  const [canManage, setCanManage] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Connect Supabase to open this organization.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const [{ data: org, error: orgError }, { data: memberRows, error: membersError }, { data: songRows, error: songsError }, { data: roomRows, error: roomsError }, { data: playlistRows, error: playlistsError }] = await Promise.all([
+      supabase.from('organizations').select('id,owner_id,name,description,location,logo_url,created_at').eq('id', id).single(),
+      supabase.from('organization_members').select('id,user_id,role,created_at').eq('organization_id', id).order('created_at'),
+      supabase.from('songs').select('id,title,artist,original_key,bpm').eq('organization_id', id).is('deleted_at', null).order('title'),
+      supabase.from('rooms').select('id').eq('organization_id', id).is('archived_at', null),
+      supabase.from('playlist_templates').select('id,name,updated_at').eq('organization_id', id).order('updated_at', { ascending: false }),
+    ])
+    if (orgError || membersError || songsError || roomsError || playlistsError || !org) setError(orgError?.message ?? membersError?.message ?? songsError?.message ?? roomsError?.message ?? playlistsError?.message ?? 'Organization was not found.')
+    else {
+      const memberIds = (memberRows ?? []).map((member) => member.user_id)
+      const { data: profiles } = memberIds.length ? await supabase.from('profiles').select('id,full_name,display_name').in('id', memberIds) : { data: [] }
+      const templateIds = (playlistRows ?? []).map((template) => template.id)
+      const { data: playlistItems } = templateIds.length ? await supabase.from('playlist_template_songs').select('playlist_id').in('playlist_id', templateIds) : { data: [] }
+      const songCounts = new Map<string, number>()
+      for (const item of playlistItems ?? []) songCounts.set(item.playlist_id, (songCounts.get(item.playlist_id) ?? 0) + 1)
+      setOrganization(org); setSongs(songRows ?? []); setRoomCount(roomRows?.length ?? 0)
+      setPlaylists((playlistRows ?? []).map((template) => ({ ...template, songCount: songCounts.get(template.id) ?? 0 })))
+      setMembers((memberRows ?? []).map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
+      const ownRole = memberRows?.find((member) => member.user_id === user?.id)?.role
+      setCanManage(org.owner_id === user?.id || ['owner','admin','music_director'].includes(ownRole ?? ''))
+    }
+    setLoading(false)
+  }, [id, user])
+  useEffect(() => { void load() }, [load])
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={18} /> Loading organization…</div>
+  if (!organization) return <main className="song-page"><OrgTopbar /><div className="song-content"><OrgError>{error || 'Organization was not found.'}</OrgError><ButtonLink to="/organizations" variant="secondary">Back to organizations</ButtonLink></div></main>
+  return <main className="song-page"><OrgTopbar organizationName={organization.name} /><div className="song-content org-detail-content"><Link className="song-back" to="/organizations"><ArrowLeft size={14} /> Organizations</Link><p className="eyebrow"><span className="eyebrow-dot" /> SHARED WORSHIP SPACE</p><h1 className="room-detail-title">{organization.name}</h1><p className="song-subtitle">{organization.description || organization.location || 'Your shared worship community.'}</p>{error && <OrgError>{error}</OrgError>}<div className="room-stats"><div><span>MEMBERS</span><b>{members.length}</b></div><div><span>SHARED SONGS</span><b>{songs.length}</b></div><div><span>ROOMS</span><b>{roomCount}</b></div></div><div className="org-actions">{canManage && <ButtonLink to={`/songs/create?organizationId=${organization.id}`}><Plus size={14} /> Add shared song</ButtonLink>}<ButtonLink to={`/organizations/${organization.id}/members`} variant="secondary"><UsersRound size={14} /> Manage members</ButtonLink>{canManage && <ButtonLink to={`/rooms/create?organizationId=${organization.id}`} variant="secondary"><Plus size={14} /> Create organization room</ButtonLink>}</div><OrganizationSettings organization={organization} canManage={canManage} onSaved={setOrganization} /><div className="org-detail-grid"><section className="room-overview-panel"><header><div><span className="panel-step">01</span><h2>Shared song library</h2></div></header>{songs.length ? <ul className="org-song-list">{songs.map((song) => <li key={song.id}><Link to={`/songs/${song.id}`}><span className="org-song-icon"><Music2 size={14} /></span><span><b>{song.title}</b><small>{song.artist || 'Artist not listed'}</small></span><ArrowUpRight size={14} /></Link></li>)}</ul> : <div className="room-panel-empty"><Music2 size={17} /><span>No songs are shared yet.</span>{canManage && <ButtonLink to={`/songs/create?organizationId=${organization.id}`} variant="secondary">Add shared song</ButtonLink>}</div>}</section><section className="room-overview-panel"><header><div><span className="panel-step">02</span><h2>Organization members</h2></div><ButtonLink to={`/organizations/${organization.id}/members`} variant="ghost">Manage <ArrowUpRight size={13} /></ButtonLink></header><ul className="room-member-preview">{members.slice(0, 5).map((member) => <li key={member.id}><span className="member-avatar">{member.role === 'owner' ? 'O' : 'M'}</span><div><b>{member.display_name || member.full_name || 'DUYOG member'}</b><small>{member.role.replace('_',' ')}</small></div>{member.user_id === organization.owner_id && <Check size={14} />}</li>)}</ul></section><section className="room-overview-panel org-playlist-panel"><header><div><span className="panel-step">03</span><h2>Shared playlist templates</h2></div></header>{playlists.length ? <ul className="org-song-list">{playlists.map((playlist) => <li key={playlist.id}><span className="org-song-icon"><Music2 size={14} /></span><span><b>{playlist.name}</b><small>{playlist.songCount} songs · Updated {new Date(playlist.updated_at).toLocaleDateString()}</small></span></li>)}</ul> : <div className="room-panel-empty"><Music2 size={17} /><span>No organization playlist templates yet.</span>{canManage && <small>Save a room set as a shared template from its playlist editor.</small>}</div>}<p className="org-playlist-note">Templates keep their own song snapshots and can be loaded when preparing a room set.</p></section></div></div></main>
+}
+
+export function OrganizationMembersPage() {
+  const { id = '' } = useParams()
+  const { user } = useAuth()
+  const [organization, setOrganization] = useState<Organization | null>(null)
+  const [members, setMembers] = useState<OrganizationMember[]>([])
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState('member')
+  const [canManage, setCanManage] = useState(false)
+  const [canAdmin, setCanAdmin] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Connect Supabase to manage organization members.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const [{ data: org, error: orgError }, { data, error: membersError }] = await Promise.all([
+      supabase.from('organizations').select('id,owner_id,name,description,location').eq('id', id).single(),
+      supabase.from('organization_members').select('id,user_id,role,created_at').eq('organization_id', id).order('created_at'),
+    ])
+    if (orgError || membersError || !org) setError(orgError?.message ?? membersError?.message ?? 'Organization was not found.')
+    else {
+      const ids = (data ?? []).map((member) => member.user_id)
+      const { data: profiles } = ids.length ? await supabase.from('profiles').select('id,full_name,display_name').in('id', ids) : { data: [] }
+      setOrganization(org); setMembers((data ?? []).map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
+      const ownRole = data?.find((member) => member.user_id === user?.id)?.role
+      setCanManage(org.owner_id === user?.id || ['owner','admin','music_director'].includes(ownRole ?? ''))
+      setCanAdmin(org.owner_id === user?.id || ['owner','admin'].includes(ownRole ?? ''))
+    }
+    setLoading(false)
+  }, [id, user])
+  useEffect(() => { void load() }, [load])
+  async function addMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError('')
+    if (!supabase) return
+    setPending(true)
+    const { error: addError } = await supabase.rpc('add_organization_member_by_email', { p_organization_id: id, p_email: email.trim(), p_role: role })
+    setPending(false)
+    if (addError) setError(addError.message)
+    else { setEmail(''); await load() }
+  }
+  async function updateRole(memberId: string, nextRole: string) {
+    if (!supabase) return
+    const { error: updateError } = await supabase.from('organization_members').update({ role: nextRole }).eq('id', memberId)
+    if (updateError) setError(updateError.message)
+    else void load()
+  }
+  async function removeMember(memberId: string) {
+    if (!supabase) return
+    const { error: removeError } = await supabase.from('organization_members').delete().eq('id', memberId)
+    if (removeError) setError(removeError.message)
+    else void load()
+  }
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={18} /> Loading members…</div>
+  return <main className="song-page"><OrgTopbar organizationName={organization?.name} /><div className="song-content org-members-content"><Link className="song-back" to={`/organizations/${id}`}><ArrowLeft size={14} /> {organization?.name || 'Organization'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> PEOPLE & PERMISSIONS</p><h1>Organization members.</h1><p className="song-subtitle">Organization access does not grant room membership.</p>{error && <OrgError>{error}</OrgError>}{canManage && <form className="org-add-member" onSubmit={(event) => void addMember(event)}><label className="editor-field"><span>Registered member email</span><input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="teammate@example.com" /></label><label className="editor-field"><span>Organization role</span><select value={role} onChange={(event) => setRole(event.target.value)}><option value="member">Member</option><option value="music_director">Music Director</option></select></label><button className="button button-primary" disabled={pending}>{pending && <LoaderCircle className="spin" size={14} />} Add member <Plus size={14} /></button></form>}<div className="members-table">{members.map((member) => { const owner = member.user_id === organization?.owner_id; return <div className="member-row" key={member.id}><span className="member-avatar">{owner ? 'O' : 'M'}</span><div className="member-identity"><b>{member.display_name || member.full_name || 'DUYOG member'}</b><small>{member.full_name || member.user_id}</small></div>{owner ? <span className="member-role">Owner</span> : canAdmin ? <><select className="member-role-select" value={member.role} onChange={(event) => void updateRole(member.id, event.target.value)} aria-label="Organization member role"><option value="member">Member</option><option value="music_director">Music Director</option><option value="admin">Administrator</option></select><button className="button button-ghost member-remove" onClick={() => void removeMember(member.id)}>Remove</button></> : <span className="member-role">{member.role.replace('_',' ')}</span>}</div> })}</div><p className="org-members-note">New members must already have a confirmed DUYOG account. They receive organization access only; room access is managed separately.</p></div></main>
+}

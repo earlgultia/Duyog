@@ -1,0 +1,11 @@
+[functions.create-room-invitation]
+verify_jwt = true
+
+[functions.accept-room-invitation]
+verify_jwt = true
+
+[functions.platform-admin]
+verify_jwt = true
+
+[functions.deactivate-account]
+verify_jwt = true

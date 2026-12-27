@@ -1,0 +1,73 @@
+# DUYOG Supabase setup
+
+These SQL files are ordered. Apply them once to a new Supabase project using **Supabase Dashboard → SQL Editor → New query**.
+
+## Copy and paste steps
+
+1. Open `migrations/202612270001_core_schema.sql`, copy the entire file, paste it into a new SQL Editor query, and click **Run**. This creates the DUYOG tables, indexes, timestamp trigger, and profile creation trigger.
+2. After step 1 succeeds, open `migrations/202612270002_row_level_security.sql`, copy the entire file into a new query, and click **Run**. This enables Row Level Security and installs the access policies.
+3. Open `migrations/202612270003_profile_signup_metadata.sql`, copy the whole file into a third new query, and click **Run**. This ensures registrations also save the instrument/ministry role into the profile. It is safe to run after the first migration too.
+4. Open `migrations/202612270004_save_song_with_sections.sql`, paste it as a fourth query, and run it. This adds an authenticated, atomic save operation for song details and ordered sections.
+5. Open `migrations/202612270005_song_favorites.sql`, paste it as a fifth query, and run it to enable private per-user favorites.
+6. Open `migrations/202612270006_save_room_playlist.sql`, paste it as a sixth query, and run it. This adds the authorized atomic room-playlist snapshot operation.
+7. Open `migrations/202612270007_live_sessions_and_realtime.sql`, paste it as a seventh query, and run it. This adds atomic session start/navigation/end functions and private Realtime broadcasts.
+8. Open `migrations/202612270008_organization_sharing.sql`, paste it as the eighth query, and run it. This enables shared organization songs and playlists and tightens organization and room role changes.
+9. Open `migrations/202612270009_display_device_preferences.sql`, paste it as the ninth query, and run it. This stores each member’s screen wake and orientation preference.
+10. Open `migrations/202612270010_saved_playlist_templates.sql`, paste it as the tenth query, and run it. This adds personal and organization playlist templates with saved song snapshots.
+11. Open `migrations/202612270011_room_service_dates.sql`, paste it as the eleventh query, and run it. This adds optional service dates to worship rooms.
+12. Open `migrations/202612270012_cohost_permissions.sql`, paste it into a twelfth new query, and run it. This adds configurable co-host capabilities and enforces them in database policies and session operations.
+13. Open `migrations/202612270013_room_archiving.sql`, paste it into a thirteenth new query, and run it. This makes archiving reversible and prevents archiving or starting sessions in an invalid state.
+14. Open `migrations/202612270014_leave_live_session.sql`, paste it into a fourteenth new query, and run it. This lets participants leave a session and broadcasts the departure to the host.
+15. Open `migrations/202612270015_remove_live_participant.sql`, paste it into a fifteenth new query, and run it. This lets authorized room managers remove a participant from a live session.
+16. Open `migrations/202612270016_room_invitation_expiry_default.sql`, paste it into a sixteenth new query, and run it. This adds a room-level default expiry for new QR invitations.
+17. Open `migrations/202612270017_rejoin_live_session.sql`, paste it into a seventeenth new query, and run it. This records why a participant left and permits active room members to rejoin if they left voluntarily.
+18. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
+19. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
+
+Run the files in numeric order. The migration files are also suitable for later Supabase CLI use. Do not paste multiple files into a single query before the preceding file has succeeded.
+
+Migration 007 creates a policy on Supabase-managed `realtime.messages`. RLS is already enabled on that table, so the migration intentionally does not run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` against it. Migration 015 limits private session broadcasts to active session participants. Migration 017 lets active room members rejoin after leaving voluntarily, while a manager-removed participant must contact the host. Migration 016 sets a default invitation expiry; hosts can still choose a different duration for an individual invitation.
+
+After the migrations and after you have registered a development account, you can optionally run `seed.sql`. First replace its example email with your own confirmed account email. The seed is for development only and adds an empty demo song with no copied lyrics.
+
+## Deploy Edge Functions
+
+QR links are created and accepted by authenticated Supabase Edge Functions. The raw invitation token is returned only when a host creates a link; the database stores its SHA-256 hash. Keep `SUPABASE_SERVICE_ROLE_KEY` in the function environment only.
+
+With the Supabase CLI linked to your project, deploy both functions:
+
+```sh
+supabase functions deploy create-room-invitation
+supabase functions deploy accept-room-invitation
+supabase functions deploy platform-admin
+supabase functions deploy deactivate-account
+```
+
+The hosted Edge Function environment provides the project URL and server keys. If those variables are not present in your project, configure them as function secrets in the Supabase dashboard. Do not add the service-role key to `.env` or the browser app.
+
+## Initialize a platform administrator
+
+The `/admin` screen is available only to an account whose Supabase Auth `app_metadata.platform_role` is `super_admin`. Deploy `platform-admin` first. Then, in Supabase SQL Editor, replace the example email below with the exact email of your confirmed administrator account and run this once:
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"platform_role":"super_admin"}'::jsonb
+where lower(email) = lower('your-confirmed-email@example.com');
+```
+
+Sign out and sign back in so Supabase issues a token with the new role. The platform admin screen can list users and suspend or restore regular account sign-in. It cannot suspend itself or another platform administrator; manage platform admin accounts directly in Supabase.
+
+Deploy `deactivate-account` to let regular users suspend their own sign-in from Profile. A platform administrator can restore their account from `/admin`.
+
+## What is included
+
+The first migration creates profiles, organizations and memberships, songs and sections, rooms and memberships, immutable room-song snapshots, sessions and session members, presentation state, invitation token hashes, member preferences, private notes, and activity logs. Migration 010 adds personal and organization playlist templates with their own immutable song snapshots.
+
+The second migration enables RLS on every app table and adds membership-based policies. Migrations 004–008 add validated database operations for song and room playlist updates, session navigation, and organization sharing. Migration 009 adds member display device preferences. Migration 010 adds authorized personal and organization playlist templates. Migration 011 adds room service dates. Migration 012 adds per-co-host capabilities for playlist editing, invitations, member management, session control, and session ending. Migration 013 adds reversible room archiving and prevents session start on archived rooms. Migration 014 adds authorized participant departures and broadcasts them to the host. Direct client writes to presentation state are not granted by policy.
+
+## Notes
+
+- A new Supabase Auth user gets a `profiles` row automatically. `full_name` and `display_name` are read from sign-up metadata when supplied.
+- Store only a cryptographic hash in `room_invitations.token_hash`; generate and validate raw invitation tokens in a trusted server-side function.
+- `room_songs.snapshot` stores the prepared song content so later library edits do not alter an existing playlist.
+- Realtime synchronization and invitations need the Edge Functions and private broadcast policies configured in the later setup steps. Organization membership and room membership remain separate permissions.

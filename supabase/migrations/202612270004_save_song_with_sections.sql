@@ -1,0 +1,67 @@
+-- Atomically save a personal song and its ordered sections.
+create or replace function public.save_song_with_sections(
+  p_song_id uuid,
+  p_title text,
+  p_artist text,
+  p_composer text,
+  p_original_key text,
+  p_bpm integer,
+  p_time_signature text,
+  p_genre text,
+  p_description text,
+  p_copyright_info text,
+  p_sections jsonb
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  saved_song_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required to save a song.' using errcode = '42501';
+  end if;
+  if nullif(trim(p_title), '') is null then
+    raise exception 'A song title is required.' using errcode = '22023';
+  end if;
+  if p_bpm is not null and (p_bpm < 1 or p_bpm > 400) then
+    raise exception 'BPM must be between 1 and 400.' using errcode = '22023';
+  end if;
+  if jsonb_typeof(coalesce(p_sections, '[]'::jsonb)) <> 'array' then
+    raise exception 'Sections must be a JSON array.' using errcode = '22023';
+  end if;
+
+  if p_song_id is null then
+    insert into public.songs (owner_id, title, artist, composer, original_key, bpm, time_signature, genre, description, copyright_info)
+    values (auth.uid(), trim(p_title), nullif(trim(p_artist), ''), nullif(trim(p_composer), ''),
+      nullif(trim(p_original_key), ''), p_bpm, nullif(trim(p_time_signature), ''), nullif(trim(p_genre), ''),
+      nullif(trim(p_description), ''), nullif(trim(p_copyright_info), ''))
+    returning id into saved_song_id;
+  else
+    update public.songs
+    set title = trim(p_title), artist = nullif(trim(p_artist), ''), composer = nullif(trim(p_composer), ''),
+        original_key = nullif(trim(p_original_key), ''), bpm = p_bpm,
+        time_signature = nullif(trim(p_time_signature), ''), genre = nullif(trim(p_genre), ''),
+        description = nullif(trim(p_description), ''), copyright_info = nullif(trim(p_copyright_info), '')
+    where id = p_song_id and owner_id = auth.uid() and deleted_at is null
+    returning id into saved_song_id;
+    if saved_song_id is null then
+      raise exception 'Song not found or you do not have permission to edit it.' using errcode = '42501';
+    end if;
+    delete from public.song_sections where song_id = saved_song_id;
+  end if;
+
+  insert into public.song_sections (song_id, name, position, chordpro)
+  select saved_song_id,
+         coalesce(nullif(trim(section.value ->> 'name'), ''), 'Section ' || section.ordinality::text),
+         (section.ordinality - 1)::integer,
+         coalesce(section.value ->> 'chordpro', '')
+  from jsonb_array_elements(coalesce(p_sections, '[]'::jsonb)) with ordinality as section(value, ordinality);
+
+  return saved_song_id;
+end;
+$$;
+
+grant execute on function public.save_song_with_sections(uuid,text,text,text,text,integer,text,text,text,text,jsonb) to authenticated;

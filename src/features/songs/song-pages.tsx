@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronUp, CirclePlus, Copy, LoaderCircle, Music2, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react'
+import { z } from 'zod'
+import { supabase } from '../../lib/supabase/client'
+import { useAuth } from '../auth/auth-provider'
+import { ButtonLink } from '../../components/ui/button'
+import { ChordProPreview, isChordProValid } from './chordpro'
+
+type SongSummary = { id: string; owner_id: string; title: string; artist: string | null; original_key: string | null; bpm: number | null; genre: string | null; updated_at: string }
+type SongSection = { id: string; name: string; position: number; chordpro: string }
+type SongRecord = SongSummary & { composer: string | null; time_signature: string | null; description: string | null; copyright_info: string | null; organization_id: string | null }
+type SectionDraft = { name: string; chordpro: string }
+
+const songSchema = z.object({
+  title: z.string().trim().min(1, 'Add a song title.'),
+  artist: z.string(), composer: z.string(), originalKey: z.string(),
+  bpm: z.string().refine((value) => value === '' || /^\d+$/.test(value), 'BPM must be a whole number.')
+    .transform((value) => value === '' ? null : Number(value))
+    .refine((value) => value === null || (value >= 1 && value <= 400), 'BPM must be between 1 and 400.'),
+  timeSignature: z.string(), genre: z.string(), description: z.string(), copyrightInfo: z.string(),
+})
+
+function SongTopbar({ children }: { children: ReactNode }) {
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Songs</span></nav><div className="song-topbar-action">{children}</div></header>
+}
+
+function SongError({ message, retry }: { message: string; retry?: () => void }) {
+  return <div className="song-error" role="alert"><span>{message}</span>{retry && <button onClick={retry}>Try again</button>}</div>
+}
+
+export function SongLibraryPage() {
+  const { user } = useAuth()
+  const [songs, setSongs] = useState<SongSummary[]>([])
+  const [query, setQuery] = useState('')
+  const [keyFilter, setKeyFilter] = useState('')
+  const [genreFilter, setGenreFilter] = useState('')
+  const [favoritesOnly, setFavoritesOnly] = useState(false)
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    if (!supabase || !user) { setError('Connect Supabase and sign in to load your song library.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const [{ data, error: fetchError }, { data: favoriteData, error: favoriteError }] = await Promise.all([
+      supabase.from('songs').select('id,owner_id,title,artist,original_key,bpm,genre,updated_at').is('deleted_at', null).order('updated_at', { ascending: false }),
+      supabase.from('song_favorites').select('song_id'),
+    ])
+    if (fetchError || favoriteError) setError(fetchError?.message ?? favoriteError?.message ?? 'Could not load songs.')
+    else { setSongs(data ?? []); setFavoriteIds((favoriteData ?? []).map((favorite) => favorite.song_id)) }
+    setLoading(false)
+  }, [user])
+  useEffect(() => { void load() }, [load])
+
+  const genres = useMemo(() => [...new Set(songs.map((song) => song.genre).filter((genre): genre is string => Boolean(genre)))].sort(), [songs])
+  const keys = useMemo(() => [...new Set(songs.map((song) => song.original_key).filter((key): key is string => Boolean(key)))].sort(), [songs])
+  const visibleSongs = songs.filter((song) => {
+    const normalized = query.trim().toLowerCase()
+    return (!normalized || `${song.title} ${song.artist ?? ''}`.toLowerCase().includes(normalized)) && (!keyFilter || song.original_key === keyFilter) && (!genreFilter || song.genre === genreFilter) && (!favoritesOnly || favoriteIds.includes(song.id))
+  })
+
+  return <main className="song-page"><SongTopbar><ButtonLink to="/songs/create" size="default"><Plus size={15} /> New song</ButtonLink></SongTopbar><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR SONGBOOK</p><h1>Song library</h1><p className="song-subtitle">Keep your lyrics and chords ready for the next set.</p></div><ButtonLink to="/songs/create" size="lg"><CirclePlus size={17} /> Add a song</ButtonLink></div>
+    <div className="song-toolbar"><label className="song-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title or artist" aria-label="Search songs" /></label><label className="filter-select"><span>Key</span><select value={keyFilter} onChange={(event) => setKeyFilter(event.target.value)}><option value="">All keys</option>{keys.map((key) => <option key={key}>{key}</option>)}</select><ChevronDown size={14} /></label><label className="filter-select"><span>Genre</span><select value={genreFilter} onChange={(event) => setGenreFilter(event.target.value)}><option value="">All genres</option>{genres.map((genre) => <option key={genre}>{genre}</option>)}</select><ChevronDown size={14} /></label><button type="button" className={`favorites-filter ${favoritesOnly ? 'active' : ''}`} onClick={() => setFavoritesOnly(!favoritesOnly)}><Star size={13} fill={favoritesOnly ? 'currentColor' : 'none'} /> Favorites</button><span className="song-count">{loading ? 'Loading…' : `${visibleSongs.length} ${visibleSongs.length === 1 ? 'song' : 'songs'}`}</span></div>
+    {error && <SongError message={error} retry={() => void load()} />}
+    {loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading your library…</div> : visibleSongs.length ? <div className="song-list">{visibleSongs.map((song, index) => <Link className="song-row" to={`/songs/${song.id}`} key={song.id}><span className="song-index">{String(index + 1).padStart(2, '0')}</span><span className="song-row-main"><b>{song.title}</b><small>{song.artist || 'Artist not listed'}</small></span><span className="song-row-details"><span>{song.original_key || 'Key not set'}</span>{song.bpm && <span>{song.bpm} BPM</span>}{song.genre && <span>{song.genre}</span>}</span>{favoriteIds.includes(song.id) && <Star className="song-favorite-mark" size={13} fill="currentColor" />}<ArrowUpRight className="song-row-arrow" size={17} /></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><Music2 size={21} /></span><h2>{songs.length ? 'No songs match those filters.' : 'Your songbook starts here.'}</h2><p>{songs.length ? 'Try a different title, key, or genre.' : 'Add a song with its sections and ChordPro lyrics.'}</p>{songs.length ? <button className="button button-secondary" onClick={() => { setQuery(''); setKeyFilter(''); setGenreFilter(''); setFavoritesOnly(false) }}>Clear filters</button> : <ButtonLink to="/songs/create"><Plus size={15} /> Create your first song</ButtonLink>}</div>}</div></main>
+}
+
+export function SongEditorPage() {
+  const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [organizationId, setOrganizationId] = useState(searchParams.get('organizationId'))
+  const [values, setValues] = useState({ title: '', artist: '', composer: '', originalKey: '', bpm: '', timeSignature: '', genre: '', description: '', copyrightInfo: '' })
+  const [sections, setSections] = useState<SectionDraft[]>([{ name: 'Verse 1', chordpro: '' }])
+  const [loading, setLoading] = useState(Boolean(id))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [showPreview, setShowPreview] = useState(true)
+  const dragIndex = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!id) return
+    let alive = true
+    async function loadSong() {
+      if (!supabase || !user) { setError('Connect Supabase and sign in to edit a song.'); setLoading(false); return }
+      const [{ data: song, error: songError }, { data: songSections, error: sectionsError }] = await Promise.all([
+        supabase.from('songs').select('owner_id,organization_id,title,artist,composer,original_key,bpm,time_signature,genre,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
+        supabase.from('song_sections').select('name,position,chordpro').eq('song_id', id).order('position'),
+      ])
+      if (!alive) return
+      if (songError || sectionsError || !song) setError(songError?.message ?? sectionsError?.message ?? 'Song could not be loaded.')
+      else {
+        setOrganizationId(song.organization_id)
+        const { data: membership } = song.organization_id ? await supabase.from('organization_members').select('role').eq('organization_id', song.organization_id).eq('user_id', user.id).maybeSingle() : { data: null }
+        if (song.owner_id !== user.id && !['owner','admin','music_director'].includes(membership?.role ?? '')) setError('Only the song owner or an organization manager can edit this song.')
+        else {
+          setValues({ title: song.title, artist: song.artist ?? '', composer: song.composer ?? '', originalKey: song.original_key ?? '', bpm: song.bpm ? String(song.bpm) : '', timeSignature: song.time_signature ?? '', genre: song.genre ?? '', description: song.description ?? '', copyrightInfo: song.copyright_info ?? '' })
+          setSections((songSections ?? []).map((section) => ({ name: section.name, chordpro: section.chordpro })))
+        }
+      }
+      setLoading(false)
+    }
+    void loadSong()
+    return () => { alive = false }
+  }, [id, user])
+
+  function change(field: keyof typeof values, value: string) { setValues((current) => ({ ...current, [field]: value })) }
+  function changeSection(index: number, field: keyof SectionDraft, value: string) { setSections((current) => current.map((section, i) => i === index ? { ...section, [field]: value } : section)) }
+  function moveSection(index: number, direction: -1 | 1) { setSections((current) => { const target = index + direction; if (target < 0 || target >= current.length) return current; const next = [...current]; [next[index], next[target]] = [next[target]!, next[index]!]; return next }) }
+  function dropSection(target: number) {
+    const source = dragIndex.current
+    dragIndex.current = null
+    if (source === null || source === target) return
+    setSections((current) => { const next = [...current]; const [section] = next.splice(source, 1); if (section) next.splice(target, 0, section); return next })
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError('')
+    const parsed = songSchema.safeParse(values)
+    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the song details.'); return }
+    const malformedSection = sections.find((section) => !isChordProValid(section.chordpro))
+    if (malformedSection) { setError(`Check the chord brackets in “${malformedSection.name || 'unnamed section'}”.`); return }
+    if (!supabase || !user) { setError('Connect Supabase and sign in before saving.'); return }
+    setSaving(true)
+    const { data, error: saveError } = await supabase.rpc('save_song_with_sections', {
+      p_song_id: id ?? null,
+      p_title: parsed.data.title,
+      p_artist: parsed.data.artist,
+      p_composer: parsed.data.composer,
+      p_original_key: parsed.data.originalKey,
+      p_bpm: parsed.data.bpm,
+      p_time_signature: parsed.data.timeSignature,
+      p_genre: parsed.data.genre,
+      p_description: parsed.data.description,
+      p_copyright_info: parsed.data.copyrightInfo,
+      p_sections: sections,
+      p_organization_id: organizationId,
+    })
+    setSaving(false)
+    if (saveError) { setError(saveError.message); return }
+    navigate(`/songs/${data}`, { replace: true })
+  }
+
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
+  if (id && error) return <main className="song-page"><SongTopbar>{null}</SongTopbar><div className="song-content"><SongError message={error} /><ButtonLink to={`/songs/${id}`} variant="secondary">Back to song</ButtonLink></div></main>
+  return <main className="song-page"><SongTopbar><Link className="topbar-cancel" to={id ? `/songs/${id}` : '/songs'}>Cancel</Link></SongTopbar><div className="song-content editor-content"><Link className="song-back" to={id ? `/songs/${id}` : '/songs'}><ArrowLeft size={14} /> {id ? 'Back to song' : 'Song library'}</Link><div className="editor-title-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> SONG EDITOR</p><h1>{id ? 'Edit song' : 'Add a song'}</h1><p className="song-subtitle">Keep the words and changes organized for your team.</p></div><button className="button button-secondary preview-toggle" type="button" onClick={() => setShowPreview(!showPreview)}>{showPreview ? 'Hide preview' : 'Show preview'}</button></div>
+    <form className="song-editor-form" onSubmit={save} noValidate><section className="editor-panel"><div className="panel-heading"><div><span className="panel-step">01</span><h2>Song details</h2></div><span>About this song</span></div><div className="editor-fields"><label className="editor-field field-wide"><span>Song title <b>*</b></span><input value={values.title} onChange={(event) => change('title', event.target.value)} placeholder="e.g. Song title" /></label><label className="editor-field"><span>Artist</span><input value={values.artist} onChange={(event) => change('artist', event.target.value)} placeholder="Artist or group" /></label><label className="editor-field"><span>Composer</span><input value={values.composer} onChange={(event) => change('composer', event.target.value)} placeholder="Songwriter" /></label><label className="editor-field"><span>Original key</span><input value={values.originalKey} onChange={(event) => change('originalKey', event.target.value)} placeholder="e.g. G" /></label><label className="editor-field"><span>Tempo (BPM)</span><input type="number" min="1" max="400" value={values.bpm} onChange={(event) => change('bpm', event.target.value)} placeholder="e.g. 72" /></label><label className="editor-field"><span>Time signature</span><input value={values.timeSignature} onChange={(event) => change('timeSignature', event.target.value)} placeholder="4/4" /></label><label className="editor-field"><span>Genre</span><input value={values.genre} onChange={(event) => change('genre', event.target.value)} placeholder="Worship, praise…" /></label><label className="editor-field field-wide"><span>Description</span><textarea rows={2} value={values.description} onChange={(event) => change('description', event.target.value)} placeholder="Optional notes about this arrangement" /></label><label className="editor-field field-wide"><span>Copyright information</span><input value={values.copyrightInfo} onChange={(event) => change('copyrightInfo', event.target.value)} placeholder="Copyright owner or license details" /></label></div></section>
+    <section className="editor-panel"><div className="panel-heading"><div><span className="panel-step">02</span><h2>Song sections</h2></div><button type="button" className="section-add" onClick={() => setSections((current) => [...current, { name: `Section ${current.length + 1}`, chordpro: '' }])}><Plus size={14} /> Add section</button></div><p className="panel-help">Add lyrics and chords with ChordPro notation, like <code>[G]Amazing grace</code>. Sections become individual slides later.</p><div className="section-editor-list">{sections.map((section, index) => <article className="section-editor-card" key={index} draggable onDragStart={() => { dragIndex.current = index }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); dropSection(index) }}><div className="section-editor-header"><span className="section-number">{String(index + 1).padStart(2, '0')}</span><input aria-label={`Section ${index + 1} name`} value={section.name} onChange={(event) => changeSection(index, 'name', event.target.value)} /><div className="section-order"><button type="button" aria-label="Move section up" disabled={index === 0} onClick={() => moveSection(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move section down" disabled={index === sections.length - 1} onClick={() => moveSection(index, 1)}><ChevronDown size={15} /></button></div><button type="button" className="icon-action" aria-label="Duplicate section" onClick={() => setSections((current) => [...current.slice(0, index + 1), { ...current[index]! }, ...current.slice(index + 1)])}><Copy size={14} /></button><button type="button" className="icon-action danger-action" aria-label="Delete section" disabled={sections.length === 1} onClick={() => setSections((current) => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div><div className={`section-editor-body ${showPreview ? '' : 'no-preview'}`}><label className="editor-field lyrics-field"><span>Lyrics + chords</span><textarea rows={5} value={section.chordpro} onChange={(event) => changeSection(index, 'chordpro', event.target.value)} placeholder={'[G]Amazing grace how [D]sweet the sound\nThat [G]saved a wretch like [C]me'} /></label>{showPreview && <div className="section-preview"><span className="preview-label">PREVIEW</span>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p className="preview-empty">Your section preview will show here.</p>}</div>}</div></article>)}</div></section>
+    {error && <SongError message={error} />}<div className="editor-footer"><span>Changes save to your personal song library.</span><div><Link className="topbar-cancel" to={id ? `/songs/${id}` : '/songs'}>Cancel</Link><button className="button button-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={16} /> : null} Save song <ArrowUpRight size={15} /></button></div></div></form></div></main>
+}
+
+export function SongDetailPage() {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const [song, setSong] = useState<SongRecord | null>(null)
+  const [sections, setSections] = useState<SongSection[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showChords, setShowChords] = useState(true)
+  const [deleting, setDeleting] = useState(false)
+  const [isFavorite, setIsFavorite] = useState(false)
+  const [canEdit, setCanEdit] = useState(false)
+  const [favoritePending, setFavoritePending] = useState(false)
+  const { user } = useAuth()
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Connect Supabase to open this song.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const [{ data, error: songError }, { data: sectionData, error: sectionError }, { data: favorite, error: favoriteError }] = await Promise.all([
+      supabase.from('songs').select('id,owner_id,organization_id,title,artist,composer,original_key,bpm,genre,updated_at,time_signature,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
+      supabase.from('song_sections').select('id,name,position,chordpro').eq('song_id', id).order('position'),
+      supabase.from('song_favorites').select('song_id').eq('song_id', id).maybeSingle(),
+    ])
+    if (songError || sectionError || favoriteError || !data) setError(songError?.message ?? sectionError?.message ?? favoriteError?.message ?? 'Song could not be found.')
+    else {
+      setSong(data); setSections(sectionData ?? []); setIsFavorite(Boolean(favorite))
+      const { data: membership } = data.organization_id && user ? await supabase.from('organization_members').select('role').eq('organization_id', data.organization_id).eq('user_id', user.id).maybeSingle() : { data: null }
+      setCanEdit(data.owner_id === user?.id || ['owner','admin','music_director'].includes(membership?.role ?? ''))
+    }
+    setLoading(false)
+  }, [id, user])
+  useEffect(() => { void load() }, [load])
+
+  async function deleteSong() {
+    if (!supabase || !song || !window.confirm(`Move “${song.title}” out of your library?`)) return
+    setDeleting(true)
+    const { error: deleteError } = await supabase.from('songs').update({ deleted_at: new Date().toISOString() }).eq('id', song.id)
+    setDeleting(false)
+    if (deleteError) setError(deleteError.message)
+    else navigate('/songs')
+  }
+
+  async function toggleFavorite() {
+    if (!supabase || !user || !song) return
+    setFavoritePending(true)
+    const result = isFavorite
+      ? await supabase.from('song_favorites').delete().eq('user_id', user.id).eq('song_id', song.id)
+      : await supabase.from('song_favorites').insert({ user_id: user.id, song_id: song.id })
+    setFavoritePending(false)
+    if (result.error) setError(result.error.message)
+    else setIsFavorite(!isFavorite)
+  }
+
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
+  if (!song) return <main className="song-page"><SongTopbar>{null}</SongTopbar><div className="song-content"><SongError message={error || 'Song could not be found.'} retry={() => void load()} /><ButtonLink to="/songs" variant="secondary">Back to song library</ButtonLink></div></main>
+  const isOwner = song.owner_id === user?.id
+  return <main className="song-page">
+    <SongTopbar>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary"><Pencil size={14} /> Edit song</ButtonLink>}</SongTopbar>
+    <div className="song-content detail-content">
+      <Link className="song-back" to="/songs"><ArrowLeft size={14} /> Song library</Link>
+      {error && <SongError message={error} />}
+      <header className="song-detail-head">
+        <div><p className="eyebrow"><span className="eyebrow-dot" /> SONG DETAILS</p><h1>{song.title}</h1><p className="song-subtitle">{song.artist || 'Artist not listed'}{song.composer ? ` · written by ${song.composer}` : ''}</p>
+          <div className="detail-meta">{song.original_key && <span>KEY <b>{song.original_key}</b></span>}{song.bpm && <span>BPM <b>{song.bpm}</b></span>}{song.time_signature && <span>TIME <b>{song.time_signature}</b></span>}{song.genre && <span>GENRE <b>{song.genre}</b></span>}</div>
+        </div>
+        <div className="detail-actions">
+          <button className={`button button-secondary favorite-button ${isFavorite ? 'is-favorite' : ''}`} onClick={() => void toggleFavorite()} disabled={favoritePending}><Star size={14} fill={isFavorite ? 'currentColor' : 'none'} /> {isFavorite ? 'Saved' : 'Favorite'}</button>
+          <button className="button button-secondary" onClick={() => setShowChords(!showChords)}>{showChords ? 'Hide chords' : 'Show chords'}</button>
+          {isOwner && <button className="button button-ghost danger-text" onClick={() => void deleteSong()} disabled={deleting}>{deleting ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Remove</button>}
+        </div>
+      </header>
+      {song.description && <p className="song-description">{song.description}</p>}
+      <div className="detail-section-title"><h2>Song sections <span>{String(sections.length).padStart(2, '0')}</span></h2>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="ghost"><Pencil size={14} /> Edit sections</ButtonLink>}</div>
+      {sections.length ? <div className="detail-section-list">{sections.map((section, index) => <article className="detail-section-card" key={section.id}><div className="detail-section-head"><span>{String(index + 1).padStart(2, '0')}</span><h3>{section.name}</h3></div>{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} /> : <p className="preview-empty">Instrumental or empty section</p>}</article>)}</div> : <div className="song-empty compact"><Music2 size={20} /><p>This song has no sections yet.</p>{isOwner && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary">Add sections</ButtonLink>}</div>}
+    </div>
+  </main>
+}

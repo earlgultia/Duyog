@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Building2, Guitar, ImagePlus, LoaderCircle, LogOut, Music2, QrCode, Radio, Save, Settings, ShieldAlert, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Building2, CalendarDays, Guitar, ImagePlus, LoaderCircle, LogOut, Music2, QrCode, Radio, Save, Settings, ShieldAlert, Star, UserRound } from 'lucide-react'
 import { ButtonLink } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
@@ -127,6 +127,7 @@ export function DashboardPage() {
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const [stats, setStats] = useState<WorkspaceStats>({ songs: 0, rooms: 0, upcoming: [], recent: [] })
+  const [favoriteSongs, setFavoriteSongs] = useState<Array<{ id: string; title: string; artist: string | null; original_key: string | null }>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -199,6 +200,15 @@ export function DashboardPage() {
         })
         setStats((current) => ({ ...current, recent: [...current.recent, ...sessionActivity].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) }))
       })()
+
+      void (async () => {
+        const { data: favorites, error: favoritesError } = await supabase.from('song_favorites').select('song_id').order('created_at', { ascending: false }).limit(4)
+        if (!alive || favoritesError || !favorites?.length) return
+        const favoriteIds = favorites.map((favorite) => favorite.song_id)
+        const { data: favoriteRows } = await supabase.from('songs').select('id,title,artist,original_key').in('id', favoriteIds).is('deleted_at', null)
+        if (!alive || !favoriteRows) return
+        setFavoriteSongs(favoriteIds.map((favoriteId) => favoriteRows.find((song) => song.id === favoriteId)).filter((song): song is NonNullable<typeof song> => Boolean(song)))
+      })()
     }
     void load()
     return () => { alive = false }
@@ -214,11 +224,39 @@ export function DashboardPage() {
       setLogoutError(signOutError instanceof Error ? signOutError.message : 'Sign out failed. Please try again.')
     }
   }
+  function exportUpcomingCalendar() {
+    if (!stats.upcoming.length) return
+    const escapeIcs = (value: string) => value.replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\r?\n/g, '\\n')
+    const events = stats.upcoming.map((service) => {
+      const startDate = service.service_date.replaceAll('-', '')
+      const [year, month, day] = service.service_date.split('-').map(Number)
+      const nextDay = new Date(Date.UTC(year ?? 2000, (month ?? 1) - 1, (day ?? 1) + 1)).toISOString().slice(0, 10).replaceAll('-', '')
+      return [
+        'BEGIN:VEVENT',
+        `UID:${service.id}@duyog`,
+        `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`,
+        `DTSTART;VALUE=DATE:${startDate}`,
+        `DTEND;VALUE=DATE:${nextDay}`,
+        `SUMMARY:${escapeIcs(service.name)}`,
+        `DESCRIPTION:${escapeIcs(`${service.organizationName || 'Worship team'} | Host: ${service.hostName || 'Room host'}`)}`,
+        `URL:${window.location.origin}/rooms/${service.id}`,
+        'END:VEVENT',
+      ].join('\r\n')
+    })
+    const calendar = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DUYOG//Worship Services//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')
+    const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'duyog-upcoming-services.ics'
+    link.click()
+    URL.revokeObjectURL(url)
+  }
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
   return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" /><span><b>DUYOG</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
     <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
     <section className="dashboard-stats" aria-label="Workspace statistics"><article><span>SONGS</span><b>{loading ? '—' : stats.songs}</b><small>Your song library</small></article><article><span>ROOMS</span><b>{loading ? '—' : stats.rooms}</b><small>Teams you host</small></article><article><span>UPCOMING SERVICES</span><b>{loading ? '—' : stats.upcoming.length}</b><small>Planned worship dates</small></article></section>
-    {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{service.organizationName || 'Worship team'} · Host: {service.hostName || 'Room host'} · Scheduled</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
+    {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><div className="dashboard-upcoming-actions"><button type="button" className="button button-ghost" onClick={exportUpcomingCalendar}><CalendarDays size={13} /> Add to calendar</button><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></div></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{service.organizationName || 'Worship team'} · Host: {service.hostName || 'Room host'} · Scheduled</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
+    {favoriteSongs.length > 0 && <section className="dashboard-favorites"><header><div><p className="eyebrow">YOUR SONGBOOK</p><h2>Favorite songs</h2></div><Link to="/songs?favorites=1">View favorites <ArrowUpRight size={13} /></Link></header><div>{favoriteSongs.map((song) => <Link key={song.id} to={`/songs/${song.id}`}><span><Star size={14} fill="currentColor" /></span><b>{song.title}</b><small>{song.artist || song.original_key || 'Song library'}</small><ArrowUpRight size={14} /></Link>)}</div></section>}
     <section className="dashboard-recent"><header><div><p className="eyebrow">YOUR RECENT WORK</p><h2>Recently updated</h2></div><ButtonLink to="/songs" variant="ghost">Open library <ArrowUpRight size={14} /></ButtonLink></header>{loading ? <div className="song-loading"><LoaderCircle className="spin" size={17} /> Loading workspace…</div> : stats.recent.length ? <ul>{stats.recent.map((item) => <li key={item.id}><span className="recent-kind">{item.kind === 'song' ? <Music2 size={16} /> : <Radio size={16} />}</span><Link to={item.to}><b>{item.title}</b><small>{item.detail}</small></Link><time dateTime={item.date}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(item.date))}</time><ArrowUpRight size={14} /></li>)}</ul> : <div className="dashboard-empty"><Music2 size={18} /><span>Your songs and rooms will show here.</span><ButtonLink to="/songs/create" variant="secondary">Create your first song</ButtonLink></div>}</section>
     <footer className="dashboard-footer"><Link to="/profile">Edit profile</Link><Link to="/settings">Personal settings</Link><span>DUYOG · Duyog sa Pagdayeg</span></footer></div>{confirmLogout && <div className="logout-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loggingOut) setConfirmLogout(false) }}><section className="logout-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-dialog-title" aria-describedby="logout-dialog-description" onKeyDown={(event) => { if (event.key === 'Escape' && !loggingOut) setConfirmLogout(false) }}><span className="logout-dialog-icon"><LogOut size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> SIGN OUT</p><h2 id="logout-dialog-title">Are you sure you want to logout?</h2><p id="logout-dialog-description">You’ll need to sign in again to return to your worship workspace.</p>{logoutError && <div className="song-error" role="alert">{logoutError}</div>}<div className="logout-dialog-actions"><button className="button button-secondary" autoFocus disabled={loggingOut} onClick={() => setConfirmLogout(false)}>No</button><button className="button button-primary" disabled={loggingOut} onClick={() => void confirmSignOut()}>{loggingOut ? <LoaderCircle className="spin" size={15} /> : null} Yes, log out</button></div></section></div>}</main>
 }

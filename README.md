@@ -35,6 +35,36 @@ DUYOG is a worship-team songbook and synchronized presentation workspace. This r
 - [x] Phase 29 song editor recovery: new song drafts autosave locally while typing and return when the editor is reopened on the same device; successful saves clear the local draft.
 - [x] Phase 30 reliable room setup: room creation and initial host membership now use one authorized database operation, including organization permission checks.
 - [x] Phase 31 team identity in rooms and live sessions: member profile photos and display names appear in room lists and the live session roster, with role initials when no photo is set.
+- [x] Phase 32 organization lifecycle: organization owners can permanently delete an organization after reviewing what happens to its rooms, songs, members, and shared templates.
+- [x] Phase 33 reliable organization setup: organization creation and the initial owner membership are committed atomically after authenticated permission checks.
+- [x] Phase 34 printable song sheets: song details and section chord charts can be printed or saved as a clean PDF from the browser.
+- [x] Phase 35 room library discovery: members can search rooms and filter by upcoming service or rooms without a scheduled date; pending access requests remain visible.
+- [x] Phase 36 session history discovery: members can search session and room names and filter history by live, paused, or ended status.
+- [x] Phase 37 room membership lifecycle: active members can leave a room after confirmation; if they are participating in its live session, they leave that session first.
+- [x] Phase 38 room request control: members can cancel a pending request to join a room from their Rooms page.
+- [x] Phase 39 organization membership lifecycle: non-owner members can leave an organization after confirmation without changing their separate room memberships.
+- [x] Phase 40 service schedule visibility: room cards show their next service date so upcoming-room filters reveal the schedule immediately.
+- [x] Phase 41 favorite song quick access: the workspace dashboard lists saved favorite songs and links directly to the filtered songbook.
+- [x] Phase 42 service calendar export: users can download upcoming worship dates as a standard iCalendar file for their calendar app.
+- [x] Phase 43 edit recovery: song edits autosave locally and restore on the same device until the database save succeeds.
+- [x] Phase 44 session status freshness: open session history refreshes active session states so ended presentations stop appearing as rejoinable.
+- [x] Phase 45 playlist recovery: room set edits autosave locally and restore on the same device until the database save succeeds.
+- [x] Phase 46 named worship sessions: hosts can name each live service so the session history distinguishes gatherings in the same room.
+- [x] Phase 47 room session freshness: room details refresh live and paused session state so the available host action stays current across devices.
+- [x] Phase 48 native invitation sharing: room invites open the device share sheet when supported and fall back to copying the secure link.
+- [x] Phase 49 pending request freshness: room managers see incoming member requests on the open member list without reloading.
+- [x] Phase 50 live request approval: approving a room request also adds the new member to the active session and broadcasts the roster change.
+- [x] Phase 51 direct live handoff: an approved invitee can jump straight into the room’s active session from the invitation page.
+- [x] Phase 52 session set history: each new session keeps its own prepared playlist snapshot so later room edits do not change its review view.
+- [x] Phase 53 session history review: ended sessions open their read-only presentation and saved set directly from the session history list.
+- [x] Phase 54 printable session sets: ended sessions can print or save the captured worship set and chord sheets as a PDF.
+- [x] Phase 55 service duration history: ended session cards show elapsed time from the stored start and end timestamps.
+- [x] Phase 56 song recovery: a recently deleted view lets authorized owners restore songs and their existing lyric sections.
+- [x] Phase 57 room member discovery: hosts can search the roster and filter active, pending, and declined room members.
+- [x] Phase 58 organization member discovery: organization managers and members can search people and filter by organization role.
+- [x] Phase 59 safe room removal: removing a member confirms the person and removes active session participation before revoking room access.
+- [x] Phase 60 safe organization removal: organization member removal confirms the person and shows progress while shared access is revoked.
+- [x] Phase 61 session set reuse: hosts can save an ended session’s captured song set as a personal playlist template.
 
 The authentication, song, room, invitation, session, organization, and platform administration screens use real Supabase calls and report setup errors when environment variables are missing. Apply all ordered migrations, deploy the invitation, platform admin, and account deactivation functions, and configure Supabase Auth redirect URLs before using them. Live end-to-end workflows, SQL policy review, private Realtime authorization, and multiple-device synchronization remain pending a configured Supabase project.
 
@@ -57,3 +87,9 @@ Follow the numbered copy-paste instructions in [`supabase/README.md`](supabase/R
 ## Deployment
 
 The repository includes `vercel.json` and `public/_redirects` for SPA route fallback on Vercel or Cloudflare Pages. For either provider, build with `npm run build` and publish the `dist` directory. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as build environment variables. Then add the deployed origin and its `/**` redirect pattern in Supabase Authentication URL Configuration. Deploy the Edge Functions using the commands in [`supabase/README.md`](supabase/README.md).
+
+- [x] Phase 62 ended session review: ended session set lists support read-only slide navigation and section selection without changing saved session state.
+
+- [x] Phase 63 participant session review: members can browse the captured songs and sections after a session ends without changing the shared presentation state.
+
+- [x] Phase 64 projector archive review: the projector screen can navigate an ended session�s saved songs and sections without broadcasting review position changes.

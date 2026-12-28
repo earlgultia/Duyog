@@ -22,7 +22,7 @@ const songSchema = z.object({
 })
 
 function SongTopbar({ children }: { children: ReactNode }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Songs</span></nav><div className="song-topbar-action">{children}</div></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Songs</span></nav><div className="song-topbar-action">{children}</div></header>
 }
 
 function SongError({ message, retry }: { message: string; retry?: () => void }) {

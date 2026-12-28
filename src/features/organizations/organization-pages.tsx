@@ -12,7 +12,7 @@ type SharedSong = { id: string; title: string; artist: string | null; original_k
 type SharedPlaylistTemplate = { id: string; name: string; updated_at: string; songCount: number }
 
 function OrgTopbar({ organizationName }: { organizationName?: string }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{organizationName || 'Organizations'}</span></nav></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{organizationName || 'Organizations'}</span></nav></header>
 }
 function OrgError({ children }: { children: string }) { return <div className="song-error" role="alert">{children}</div> }
 

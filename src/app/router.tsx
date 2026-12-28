@@ -48,7 +48,7 @@ function HomePage() {
   return (
     <main className="landing-page">
       <header className="landing-nav">
-        <Link className="brand" to="/" aria-label="PRAISELY home"><img className="landing-brand-icon" src="/icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link>
+        <Link className="brand" to="/" aria-label="PRAISELY home"><img className="landing-brand-icon" src="/praisely-app-icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link>
         <div className="landing-nav-links"><a href="#how-it-works">How it works</a><a href="#features">Features</a><InstallAppButton /><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="hero-section">
@@ -202,5 +202,5 @@ function LaunchIntro() {
   }, [visible])
 
   if (!visible) return null
-  return <div className="launch-intro" aria-hidden="true"><div className="launch-mark"><span className="launch-wave launch-wave-one" /><span className="launch-wave launch-wave-two" /><img className="launch-icon" src="/icon-512.png" alt="" /></div><div className="launch-equalizer"><i /><i /><i /><i /><i /></div><strong className="launch-wordmark">PRAISELY</strong><span className="launch-tagline">YOUR SONGS. HIS GLORY.</span></div>
+  return <div className="launch-intro" aria-hidden="true"><div className="launch-mark"><span className="launch-wave launch-wave-one" /><span className="launch-wave launch-wave-two" /><img className="launch-icon" src="/praisely-app-icon-512.png" alt="" /></div><div className="launch-equalizer"><i /><i /><i /><i /><i /></div><strong className="launch-wordmark">PRAISELY</strong><span className="launch-tagline">YOUR SONGS. HIS GLORY.</span></div>
 }

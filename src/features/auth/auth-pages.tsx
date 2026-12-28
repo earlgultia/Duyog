@@ -56,6 +56,7 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const next = getNextPath(searchParams)
+  const { user, loading: authLoading } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -65,6 +66,15 @@ export function LoginPage() {
   const [resendingConfirmation, setResendingConfirmation] = useState(false)
   const [confirmationMessage, setConfirmationMessage] = useState('')
   const [confirmationError, setConfirmationError] = useState('')
+
+  useEffect(() => {
+    if (!authLoading && user) navigate(next, { replace: true })
+  }, [authLoading, navigate, next, user])
+
+  useEffect(() => {
+    const providerError = searchParams.get('error_description') || searchParams.get('error')
+    if (providerError) setError(providerError)
+  }, [searchParams])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('')
@@ -104,7 +114,7 @@ export function LoginPage() {
     setGooglePending(true)
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      options: { redirectTo: `${window.location.origin}/login?next=${encodeURIComponent(next)}` },
     })
     if (oauthError) { setGooglePending(false); setError(oauthError.message) }
   }

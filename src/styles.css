@@ -394,7 +394,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (display-mode:standalone) {
   .landing-page,.dashboard-page { padding-top:env(safe-area-inset-top); }
   .landing-nav { position:relative; z-index:20; background:#10120f; }
-  .dashboard-topbar { background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .dashboard-topbar { top:env(safe-area-inset-top); background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .song-page { padding-top:env(safe-area-inset-top); }
+  .song-topbar { top:env(safe-area-inset-top); background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
 .login-card .form-field { transition:color .2s ease,transform .2s ease; }
 .login-card .form-field>span { transition:color .2s ease,transform .2s ease; }

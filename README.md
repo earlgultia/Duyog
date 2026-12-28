@@ -199,3 +199,11 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 116 end-to-end workspace checklist: setup progress follows song creation, room creation, saved room sets, joined musicians, and live sessions, with direct links to the next step and background loading after the dashboard opens.
 
 - [x] Phase 117 invitation-page retry: requesters can resend a declined room request directly from the open invitation page, with pending state returning to the same live approval updates.
+
+- [x] Phase 118 invitation error recovery: QR invitation creation displays Edge Function response details and resets its progress state after HTTP or network failures; the function now returns actionable permission and database errors.
+
+- [x] Phase 119 permission-aware room controls: room owners, hosts, and co-hosts only see actions matching their assigned invitations, playlist, member, and schedule permissions; direct playlist routes show a clear read-only access message.
+
+- [x] Phase 120 direct room route guards: invitation and playlist pages check the matching room capability before rendering edit controls and show a clear return path when the signed-in member lacks access.
+
+- [x] Phase 121 organization room directory: organization pages list their rooms with service details and each member's active, pending, declined, or invitation-required access state; the Rooms page separates organization rooms from rooms the user can open.

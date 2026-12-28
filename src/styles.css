@@ -468,3 +468,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .room-danger-zone > .button { flex:0 0 auto; color:#e59b8e; }
 @media (max-width:600px) { .room-danger-zone { align-items:stretch; flex-direction:column; gap:12px; } .room-danger-zone > .button { justify-content:center; width:100%; min-height:40px; } }
 
+
+/* Keep every song section editor fully within the phone viewport. */
+@media (max-width:700px) {
+  .song-content.editor-content,.song-editor-form,.editor-panel,.section-editor-list,.section-editor-card,.section-editor-body,.lyrics-field { min-width:0; max-width:100%; }
+  .song-content.editor-content { width:calc(100% - 24px); }
+  .editor-panel { padding:14px 10px; }
+  .section-editor-card { width:100%; }
+  .section-editor-body { grid-template-columns:minmax(0,1fr); gap:10px; padding:10px; }
+  .lyrics-field { display:grid; width:100%; }
+  .lyrics-field textarea { display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
+  .section-editor-header { display:grid; grid-template-columns:20px minmax(0,1fr) auto 24px 24px; gap:4px; min-width:0; padding-inline:7px; }
+  .section-editor-header > input { width:100%; min-width:0; }
+  .section-order { gap:0; }
+  .section-order button,.section-editor-header .icon-action { width:24px; min-width:24px; height:28px; }
+  .section-editor-header .icon-action { flex:0 0 24px; }
+  .panel-heading { min-width:0; flex-wrap:wrap; }
+}
+

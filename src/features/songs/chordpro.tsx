@@ -3,20 +3,37 @@ const sharpNotes = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
 const flatNotes = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B']
 const pitchValues: Record<string, number> = { C:0, 'B#':0, 'C#':1, Db:1, D:2, 'D#':3, Eb:3, E:4, Fb:4, 'E#':5, F:5, 'F#':6, Gb:6, G:7, 'G#':8, Ab:8, A:9, 'A#':10, Bb:10, B:11, Cb:11 }
 
-export function transposeNote(note: string, semitones: number) {
+export function transposeNote(note: string, semitones: number, preferFlats?: boolean) {
   const value = pitchValues[note]
   if (value === undefined) return note
-  const preferFlat = note.includes('b') || ['F','Bb','Eb','Ab','Db','Gb','Cb'].includes(note)
-  const scale = preferFlat ? flatNotes : sharpNotes
+  const useFlats = preferFlats ?? (note.includes('b') || ['F','Bb','Eb','Ab','Db','Gb','Cb'].includes(note))
+  const scale = useFlats ? flatNotes : sharpNotes
   return scale[(value + semitones % 12 + 12) % 12] ?? note
 }
 
-export function transposeChord(chord: string, semitones: number) {
-  if (!semitones) return chord
+export function transposeChord(chord: string, semitones: number, preferFlats?: boolean) {
+  if (!semitones && preferFlats === undefined) return chord
   const match = chord.match(/^([A-G](?:#|b)?)([^/]*)(?:\/([A-G](?:#|b)?))?$/)
   if (!match) return chord
   const [, root, quality, bass] = match
-  return `${transposeNote(root ?? '', semitones)}${quality ?? ''}${bass ? `/${transposeNote(bass, semitones)}` : ''}`
+  return `${transposeNote(root ?? '', semitones, preferFlats)}${quality ?? ''}${bass ? `/${transposeNote(bass, semitones, preferFlats)}` : ''}`
+}
+
+export function keyTransposition(fromKey: string, toKey: string) {
+  const parseKey = (key: string) => {
+    const compact = key.trim().replace(/\s+/g, '')
+    const match = compact.match(/^([A-G](?:#|b)?)(?:(?:m)|(?:major)|(?:minor))?$/i)
+    const root = match?.[1]
+    return root ? pitchValues[root[0]?.toUpperCase() + root.slice(1)] : undefined
+  }
+  const from = parseKey(fromKey)
+  const to = parseKey(toKey)
+  if (from === undefined || to === undefined) return null
+  return (to - from + 12) % 12
+}
+
+export function transposeChordPro(text: string, semitones: number, preferFlats = false) {
+  return text.replace(/\[([^\]]+)\]/g, (_token, chord: string) => `[${transposeChord(chord.trim(), semitones, preferFlats)}]`)
 }
 
 export function parseChordProLine(line: string): ChordProSegment[] {

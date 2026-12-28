@@ -93,3 +93,29 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 63 participant session review: members can browse the captured songs and sections after a session ends without changing the shared presentation state.
 
 - [x] Phase 64 projector archive review: the projector screen can navigate an ended session’s saved songs and sections without broadcasting review position changes.
+
+- [x] Phase 65 keyboard archive review: left and right arrow keys navigate ended session reviews outside text fields; navigation remains local to each screen.
+
+- [x] Phase 66 service calendar: users can browse service dates by month across rooms they own or actively belong to, and open the matching room from a selected date.
+
+- [x] Phase 67 calendar export: users can export all scheduled services in the currently viewed month as an iCalendar file.
+
+- [x] Phase 68 calendar-to-room setup: a selected calendar date can prefill the service date when creating a room.
+
+- [x] Phase 69 calendar rescheduling: hosts and authorized co-hosts can schedule an existing room on the selected calendar date with a server permission check.
+
+- [x] Phase 70 service details: rooms can store an optional service time and location, shown in room, dashboard, calendar, and calendar exports.
+
+- [x] Phase 71 invitation context: invitees see the room’s next service date, time, and location after accepting a room invitation.
+
+- [x] Phase 72 live service context: active session views show the room’s scheduled date, time, and location for hosts, musicians, and the projector.
+
+- [x] Phase 73 service context history: each new session preserves its room date, time, and location so archived presentation views show the original details.
+
+- [x] Phase 74 resilient session start: the room action shows a clear loading label, recovers an active session after a lost start response, and session loading falls back when optional snapshot columns are not present.
+
+- [x] Phase 75 mobile live session polish: the room start button has correct enabled styling and touch sizing, with responsive host controls, queue, and musician toolbar layouts.
+
+- [x] Phase 76 session archive context: session history cards display the original service date, time, and location captured at session start, with fallback for sessions created before the snapshot migration.
+
+- [x] Phase 77 room session history routing: room activity opens host controls or review for the session host, and the member display or recap for other room members.

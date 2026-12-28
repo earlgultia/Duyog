@@ -39,6 +39,7 @@ const OrganizationDetailPage = lazy(() => import('../features/organizations/orga
 const OrganizationMembersPage = lazy(() => import('../features/organizations/organization-pages').then((module) => ({ default: module.OrganizationMembersPage })))
 const DashboardPage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.DashboardPage })))
 const ProfilePage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.ProfilePage })))
+const ServiceCalendarPage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.ServiceCalendarPage })))
 const AdminPage = lazy(() => import('../features/admin/admin-page').then((module) => ({ default: module.AdminPage })))
 const TermsPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.TermsPage })))
 const PrivacyPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.PrivacyPage })))
@@ -125,6 +126,7 @@ export const router = createBrowserRouter([
   { path: '/auth/callback', element: <OAuthCallbackPage /> },
   { path: '/dashboard', element: <ProtectedRoute><DashboardPage /></ProtectedRoute> },
   { path: '/profile', element: <ProtectedRoute><ProfilePage /></ProtectedRoute> },
+  { path: '/calendar', element: <ProtectedRoute><ServiceCalendarPage /></ProtectedRoute> },
   { path: '/join/:token', element: <ProtectedRoute><JoinRoomInvitationPage /></ProtectedRoute> },
   { path: '/scan', element: <ProtectedRoute><QrScanPage /></ProtectedRoute> },
   { path: '/songs', element: <ProtectedRoute><SongLibraryPage /></ProtectedRoute> },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Building2, CalendarDays, Guitar, ImagePlus, LoaderCircle, LogOut, Music2, QrCode, Radio, Save, Settings, ShieldAlert, Star, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Building2, CalendarDays, ChevronLeft, ChevronRight, Download, Guitar, ImagePlus, LoaderCircle, LogOut, Music2, QrCode, Radio, Save, Settings, ShieldAlert, Star, UserRound } from 'lucide-react'
 import { ButtonLink } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
@@ -115,7 +115,7 @@ export function ProfilePage() {
 }
 
 type ActivityItem = { id: string; title: string; detail: string; date: string; to: string; kind: 'song' | 'room' | 'session' }
-type UpcomingService = { id: string; name: string; service_date: string; owner_id: string; organization_id: string | null; hostName?: string | null; organizationName?: string | null }
+type UpcomingService = { id: string; name: string; service_date: string; service_time: string | null; service_location: string | null; owner_id: string; organization_id: string | null; hostName?: string | null; organizationName?: string | null }
 type WorkspaceStats = { songs: number; rooms: number; upcoming: UpcomingService[]; recent: ActivityItem[] }
 
 export function DashboardPage() {
@@ -141,7 +141,7 @@ export function DashboardPage() {
         supabase.from('profiles').select('display_name,full_name,avatar_url').eq('id', user.id).maybeSingle(),
         supabase.from('songs').select('id', { count: 'exact', head: true }).is('deleted_at', null),
         supabase.from('rooms').select('id', { count: 'exact', head: true }).eq('owner_id', user.id).is('archived_at', null),
-        supabase.from('rooms').select('id,name,service_date,owner_id,organization_id').eq('owner_id', user.id).is('archived_at', null).gte('service_date', today).order('service_date').limit(5),
+        supabase.from('rooms').select('id,name,service_date,service_time,service_location,owner_id,organization_id').eq('owner_id', user.id).is('archived_at', null).gte('service_date', today).order('service_date').limit(5),
         supabase.from('songs').select('id,title,artist,updated_at').is('deleted_at', null).order('updated_at', { ascending: false }).limit(4),
         supabase.from('rooms').select('id,name,updated_at,service_date').eq('owner_id', user.id).is('archived_at', null).order('updated_at', { ascending: false }).limit(4),
       ])
@@ -164,7 +164,7 @@ export function DashboardPage() {
         const ownedIds = new Set((upcomingRooms.data ?? []).map((room) => room.id))
         const roomIds = membershipError ? [] : [...new Set((memberships ?? []).map((membership) => membership.room_id))].filter((roomId) => !ownedIds.has(roomId))
         if (roomIds.length) {
-          const result = await supabase.from('rooms').select('id,name,service_date,owner_id,organization_id').in('id', roomIds).is('archived_at', null).gte('service_date', today).order('service_date').limit(10)
+          const result = await supabase.from('rooms').select('id,name,service_date,service_time,service_location,owner_id,organization_id').in('id', roomIds).is('archived_at', null).gte('service_date', today).order('service_date').limit(10)
           if (!result.error) memberRooms = result.data
         }
         if (!alive) return
@@ -238,7 +238,7 @@ export function DashboardPage() {
         `DTSTART;VALUE=DATE:${startDate}`,
         `DTEND;VALUE=DATE:${nextDay}`,
         `SUMMARY:${escapeIcs(service.name)}`,
-        `DESCRIPTION:${escapeIcs(`${service.organizationName || 'Worship team'} | Host: ${service.hostName || 'Room host'}`)}`,
+        `DESCRIPTION:${escapeIcs([service.organizationName || 'Worship team', service.hostName ? 'Host: ' + service.hostName : '', service.service_time ? 'Time: ' + service.service_time.slice(0, 5) : '', service.service_location ? 'Location: ' + service.service_location : ''].filter(Boolean).join(' | '))}`,
         `URL:${window.location.origin}/rooms/${service.id}`,
         'END:VEVENT',
       ].join('\r\n')
@@ -255,8 +255,98 @@ export function DashboardPage() {
   return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" /><span><b>DUYOG</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
     <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
     <section className="dashboard-stats" aria-label="Workspace statistics"><article><span>SONGS</span><b>{loading ? '—' : stats.songs}</b><small>Your song library</small></article><article><span>ROOMS</span><b>{loading ? '—' : stats.rooms}</b><small>Teams you host</small></article><article><span>UPCOMING SERVICES</span><b>{loading ? '—' : stats.upcoming.length}</b><small>Planned worship dates</small></article></section>
-    {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><div className="dashboard-upcoming-actions"><button type="button" className="button button-ghost" onClick={exportUpcomingCalendar}><CalendarDays size={13} /> Add to calendar</button><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></div></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{service.organizationName || 'Worship team'} · Host: {service.hostName || 'Room host'} · Scheduled</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
+    {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><div className="dashboard-upcoming-actions"><button type="button" className="button button-ghost" onClick={exportUpcomingCalendar}><CalendarDays size={13} /> Add to calendar</button><Link to="/calendar">Calendar <ArrowUpRight size={13} /></Link><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></div></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{[service.organizationName || 'Worship team', service.hostName ? `Host: ${service.hostName}` : '', service.service_time ? new Date(`1970-01-01T${service.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', service.service_location || ''].filter(Boolean).join(' · ')}</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
     {favoriteSongs.length > 0 && <section className="dashboard-favorites"><header><div><p className="eyebrow">YOUR SONGBOOK</p><h2>Favorite songs</h2></div><Link to="/songs?favorites=1">View favorites <ArrowUpRight size={13} /></Link></header><div>{favoriteSongs.map((song) => <Link key={song.id} to={`/songs/${song.id}`}><span><Star size={14} fill="currentColor" /></span><b>{song.title}</b><small>{song.artist || song.original_key || 'Song library'}</small><ArrowUpRight size={14} /></Link>)}</div></section>}
     <section className="dashboard-recent"><header><div><p className="eyebrow">YOUR RECENT WORK</p><h2>Recently updated</h2></div><ButtonLink to="/songs" variant="ghost">Open library <ArrowUpRight size={14} /></ButtonLink></header>{loading ? <div className="song-loading"><LoaderCircle className="spin" size={17} /> Loading workspace…</div> : stats.recent.length ? <ul>{stats.recent.map((item) => <li key={item.id}><span className="recent-kind">{item.kind === 'song' ? <Music2 size={16} /> : <Radio size={16} />}</span><Link to={item.to}><b>{item.title}</b><small>{item.detail}</small></Link><time dateTime={item.date}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(item.date))}</time><ArrowUpRight size={14} /></li>)}</ul> : <div className="dashboard-empty"><Music2 size={18} /><span>Your songs and rooms will show here.</span><ButtonLink to="/songs/create" variant="secondary">Create your first song</ButtonLink></div>}</section>
     <footer className="dashboard-footer"><Link to="/profile">Edit profile</Link><Link to="/settings">Personal settings</Link><span>DUYOG · Duyog sa Pagdayeg</span></footer></div>{confirmLogout && <div className="logout-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loggingOut) setConfirmLogout(false) }}><section className="logout-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-dialog-title" aria-describedby="logout-dialog-description" onKeyDown={(event) => { if (event.key === 'Escape' && !loggingOut) setConfirmLogout(false) }}><span className="logout-dialog-icon"><LogOut size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> SIGN OUT</p><h2 id="logout-dialog-title">Are you sure you want to logout?</h2><p id="logout-dialog-description">You’ll need to sign in again to return to your worship workspace.</p>{logoutError && <div className="song-error" role="alert">{logoutError}</div>}<div className="logout-dialog-actions"><button className="button button-secondary" autoFocus disabled={loggingOut} onClick={() => setConfirmLogout(false)}>No</button><button className="button button-primary" disabled={loggingOut} onClick={() => void confirmSignOut()}>{loggingOut ? <LoaderCircle className="spin" size={15} /> : null} Yes, log out</button></div></section></div>}</main>
 }
+
+export function ServiceCalendarPage() {
+  const { user } = useAuth()
+  const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
+  const [selectedDate, setSelectedDate] = useState(() => localDateKey(new Date()))
+  const [rooms, setRooms] = useState<Array<{ id: string; name: string; service_date: string; service_time: string | null; service_location: string | null; organizationName: string | null }>>([])
+  const [manageableRooms, setManageableRooms] = useState<Array<{ id: string; name: string; service_time: string | null; service_location: string | null; organizationName: string | null }>>([])
+  const [roomToSchedule, setRoomToSchedule] = useState('')
+  const [savingSchedule, setSavingSchedule] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const year = month.getFullYear()
+  const monthIndex = month.getMonth()
+  const monthKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}`
+  const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(month)
+  const firstDate = localDateKey(new Date(year, monthIndex, 1))
+  const lastDate = localDateKey(new Date(year, monthIndex + 1, 0))
+
+  useEffect(() => {
+    let alive = true
+    setSelectedDate(firstDate)
+    async function load() {
+      setLoading(true); setError('')
+      if (!supabase || !user) { setError('Sign in to view your service calendar.'); setLoading(false); return }
+      const [memberships, ownedRooms] = await Promise.all([
+        supabase.from('room_memberships').select('room_id,role,co_host_permissions').eq('user_id', user.id).eq('status', 'active'),
+        supabase.from('rooms').select('id,name,service_date,service_time,service_location,organization_id').eq('owner_id', user.id).is('archived_at', null),
+      ])
+      if (!alive) return
+      if (memberships.error) { setError(memberships.error.message); setLoading(false); return }
+      if (ownedRooms.error) { setError(ownedRooms.error.message); setLoading(false); return }
+      const ownedIds = new Set((ownedRooms.data ?? []).map((room) => room.id))
+      const memberRoomIds = [...new Set((memberships.data ?? []).map((membership) => membership.room_id))].filter((id) => !ownedIds.has(id))
+      const memberRooms = memberRoomIds.length ? await supabase.from('rooms').select('id,name,service_date,service_time,service_location,organization_id').in('id', memberRoomIds).is('archived_at', null) : { data: [], error: null }
+      if (!alive) return
+      if (memberRooms.error) { setError(memberRooms.error.message); setLoading(false); return }
+      const allRooms = [...(ownedRooms.data ?? []), ...(memberRooms.data ?? [])]
+      const organizationIds = [...new Set(allRooms.flatMap((room) => room.organization_id ? [room.organization_id] : []))]
+      const organizations = organizationIds.length ? await supabase.from('organizations').select('id,name').in('id', organizationIds) : { data: [], error: null }
+      if (!alive) return
+      const orgNames = new Map((organizations.data ?? []).map((organization) => [organization.id, organization.name]))
+      const enrichedRooms = allRooms.map((room) => ({ id: room.id, name: room.name, service_date: room.service_date, service_time: room.service_time, service_location: room.service_location, organizationName: room.organization_id ? orgNames.get(room.organization_id) ?? null : null }))
+      setRooms(enrichedRooms.filter((room): room is typeof room & { service_date: string } => Boolean(room.service_date && room.service_date >= firstDate && room.service_date <= lastDate)))
+      const managerIds = new Set([...ownedIds, ...(memberships.data ?? []).filter((membership) => membership.role === 'host' || (membership.role === 'co_host' && Boolean((membership.co_host_permissions as { manage_members?: boolean } | null)?.manage_members))).map((membership) => membership.room_id)])
+      setManageableRooms(enrichedRooms.filter((room) => managerIds.has(room.id)).map(({ id, name, service_time, service_location, organizationName }) => ({ id, name, service_time, service_location, organizationName })))
+      setLoading(false)
+    }
+    void load()
+    return () => { alive = false }
+  }, [user, monthKey, firstDate, lastDate])
+
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
+  const firstWeekday = new Date(year, monthIndex, 1).getDay()
+  const calendarCells = [...Array.from({ length: firstWeekday }, () => null), ...Array.from({ length: daysInMonth }, (_, index) => index + 1)]
+  const roomByDate = new Map<string, typeof rooms>()
+  for (const room of rooms) roomByDate.set(room.service_date, [...(roomByDate.get(room.service_date) ?? []), room])
+  const selectedRooms = roomByDate.get(selectedDate) ?? []
+  function shiftMonth(amount: number) { setMonth((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1)) }
+  function goToCurrentMonth() { const today = new Date(); setMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setSelectedDate(localDateKey(today)) }
+  async function scheduleExistingRoom() {
+    if (!supabase || !roomToSchedule || savingSchedule) return
+    setSavingSchedule(true); setError('')
+    const { data: canManage, error: permissionError } = await supabase.rpc('can_room_permission', { target_room: roomToSchedule, permission_key: 'manage_members' })
+    if (permissionError || !canManage) { setError(permissionError?.message ?? 'You do not have permission to change that room’s service date.'); setSavingSchedule(false); return }
+    const { error: updateError } = await supabase.from('rooms').update({ service_date: selectedDate }).eq('id', roomToSchedule)
+    if (updateError) { setError(updateError.message); setSavingSchedule(false); return }
+    const room = manageableRooms.find((item) => item.id === roomToSchedule)
+    if (room) setRooms((current) => [...current.filter((item) => item.id !== roomToSchedule), { ...room, service_date: selectedDate }])
+    setRoomToSchedule(''); setSavingSchedule(false)
+  }
+  function exportMonthCalendar() {
+    if (!rooms.length) return
+    const escapeIcs = (value: string) => value.replace(/\\/g, '\\\\').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\r?\n/g, '\\n')
+    const events = rooms.map((room) => {
+      const startDate = room.service_date.replaceAll('-', '')
+      const [eventYear, eventMonth, eventDay] = room.service_date.split('-').map(Number)
+      const endDate = new Date(Date.UTC(eventYear ?? 2000, (eventMonth ?? 1) - 1, (eventDay ?? 1) + 1)).toISOString().slice(0, 10).replaceAll('-', '')
+      return ['BEGIN:VEVENT', `UID:${room.id}-${room.service_date}@duyog`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`, `DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${endDate}`, `SUMMARY:${escapeIcs(room.name)}`, `DESCRIPTION:${escapeIcs([room.organizationName || 'Worship team', room.service_time ? 'Time: ' + room.service_time.slice(0, 5) : '', room.service_location ? 'Location: ' + room.service_location : ''].filter(Boolean).join(' | '))}`, `URL:${window.location.origin}/rooms/${room.id}`, 'END:VEVENT'].join('\r\n')
+    })
+    const calendar = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DUYOG//Worship Services//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')
+    const url = URL.createObjectURL(new Blob([calendar], { type: 'text/calendar;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = `duyog-services-${monthKey}.ics`; link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  return <main className="song-page"><ProfileTopbar current="Service calendar" /><div className="song-content service-calendar-page"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM SCHEDULE</p><h1>Service calendar.</h1><p className="song-subtitle">See the upcoming service dates for rooms you host or belong to.</p>{error && <p className="song-error" role="alert">{error}</p>}<section className="service-calendar-card"><header><div><span className="panel-step">SCHEDULE</span><h2>{monthLabel}</h2></div><div className="service-calendar-nav"><button className="round-control" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft size={17} /></button><button className="button button-secondary" onClick={goToCurrentMonth}>Today</button><button className="round-control" aria-label="Next month" onClick={() => shiftMonth(1)}><ChevronRight size={17} /></button><button className="button button-ghost" disabled={!rooms.length} onClick={exportMonthCalendar}><Download size={14} /> Export month</button></div></header><div className="service-calendar-layout"><div className="service-calendar-grid" aria-label={monthLabel}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span className="service-calendar-weekday" key={day}>{day}</span>)}{calendarCells.map((day, index) => day ? <button key={day} className={`service-calendar-day${selectedDate === localDateKey(new Date(year, monthIndex, day)) ? ' selected' : ''}${roomByDate.has(localDateKey(new Date(year, monthIndex, day))) ? ' has-service' : ''}`} aria-pressed={selectedDate === localDateKey(new Date(year, monthIndex, day))} aria-label={`${new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(year, monthIndex, day))}${roomByDate.has(localDateKey(new Date(year, monthIndex, day))) ? `, ${roomByDate.get(localDateKey(new Date(year, monthIndex, day)))?.length} services` : ''}`} onClick={() => setSelectedDate(localDateKey(new Date(year, monthIndex, day)))}><span>{day}</span>{roomByDate.has(localDateKey(new Date(year, monthIndex, day))) && <i>{roomByDate.get(localDateKey(new Date(year, monthIndex, day)))?.length}</i>}</button> : <span className="service-calendar-empty-cell" key={`empty-${index}`} />)}</div><aside className="service-calendar-agenda"><p className="panel-step">SELECTED DATE</p><h3>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>{loading ? <div className="song-loading"><LoaderCircle className="spin" size={16} /> Loading dates…</div> : selectedRooms.length ? <div className="service-calendar-events">{selectedRooms.map((room) => <Link key={room.id} to={`/rooms/${room.id}`}><span className="service-calendar-event-icon"><Radio size={15} /></span><span><b>{room.name}</b><small>{[room.organizationName || 'Worship team', room.service_time ? new Date(`1970-01-01T${room.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', room.service_location || ''].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={14} /></Link>)}</div> : <div className="service-calendar-no-events"><CalendarDays size={18} /><p>No service is scheduled for this date.</p><Link to="/rooms">View your rooms <ArrowUpRight size={13} /></Link></div>}{manageableRooms.length > 0 && <form className="service-calendar-schedule-form" onSubmit={(event) => { event.preventDefault(); void scheduleExistingRoom() }}><label><span>Schedule an existing room</span><select value={roomToSchedule} onChange={(event) => setRoomToSchedule(event.target.value)}><option value="">Choose a room</option>{manageableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}{room.organizationName ? ` · ${room.organizationName}` : ""}</option>)}</select></label><button className="button button-secondary" disabled={!roomToSchedule || savingSchedule}>{savingSchedule ? <LoaderCircle className="spin" size={13} /> : <CalendarDays size={13} />} Schedule for this day</button></form>}<Link className="button button-secondary service-calendar-create-room" to={`/rooms/create?service_date=${selectedDate}`}><Radio size={14} /> Create room for this day</Link></aside></div></section><p className="service-calendar-note">Dates follow your device’s local calendar. Select a day to open its room.</p></div></main>
+}
+
+function localDateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }

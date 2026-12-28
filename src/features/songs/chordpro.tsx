@@ -1,4 +1,6 @@
 export type ChordProSegment = { chord: string | null; text: string }
+export const majorKeyOptions = ['C','C#','Db','D','D#','Eb','E','F','F#','Gb','G','G#','Ab','A','A#','Bb','B']
+export const minorKeyOptions = ['Cm','C#m','Dbm','Dm','D#m','Ebm','Em','Fm','F#m','Gbm','Gm','G#m','Abm','Am','A#m','Bbm','Bm']
 const sharpNotes = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']
 const flatNotes = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B']
 const pitchValues: Record<string, number> = { C:0, 'B#':0, 'C#':1, Db:1, D:2, 'D#':3, Eb:3, E:4, Fb:4, 'E#':5, F:5, 'F#':6, Gb:6, G:7, 'G#':8, Ab:8, A:9, 'A#':10, Bb:10, B:11, Cb:11 }

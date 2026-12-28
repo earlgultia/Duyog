@@ -31,6 +31,7 @@ DUYOG is a worship-team songbook and synchronized presentation workspace. This r
 - [x] Phase 25 join request status: invitees see approval or decline results automatically while the request page stays open.
 - [x] Phase 26 pending room visibility: requesters can find pending rooms from their Rooms screen, which updates after the host responds.
 - [x] Phase 27 Google sign-in: login supports Supabase Google OAuth and returns users to their requested destination.
+- [x] Phase 28 room set key overrides: hosts can transpose a prepared song snapshot for a service without changing the songbook original.
 
 The authentication, song, room, invitation, session, organization, and platform administration screens use real Supabase calls and report setup errors when environment variables are missing. Apply all ordered migrations, deploy the invitation, platform admin, and account deactivation functions, and configure Supabase Auth redirect URLs before using them. Live end-to-end workflows, SQL policy review, private Realtime authorization, and multiple-device synchronization remain pending a configured Supabase project.
 

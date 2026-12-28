@@ -209,3 +209,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 121 organization room directory: organization pages list their rooms with service details and each member's active, pending, declined, or invitation-required access state; the Rooms page separates organization rooms from rooms the user can open.
 
 - [x] Phase 122 QR invitation acceptance recovery: the join page now surfaces Edge Function response details and explains when the accept-room-invitation endpoint is unreachable.
+
+- [x] Phase 123 idempotent room approvals: approving a request that was already activated succeeds safely, the member list refreshes when an old request card is stale, and migration 041 preserves live-session joining.

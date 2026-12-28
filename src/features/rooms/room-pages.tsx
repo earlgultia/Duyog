@@ -876,7 +876,11 @@ export function RoomMembersPage() {
       const { error: updateError } = update.status === 'active'
         ? await supabase.rpc('approve_room_membership', { p_membership_id: memberId })
         : await supabase.from('room_memberships').update(update).eq('id', memberId)
-      if (updateError) setError(updateError.message)
+      if (updateError?.message.includes('This room request is no longer pending')) {
+        const { data: currentMembership } = await supabase.from('room_memberships').select('status').eq('id', memberId).maybeSingle()
+        if (currentMembership?.status === 'active') { setError(''); void load(false) }
+        else setError(updateError.message)
+      } else if (updateError) setError(updateError.message)
       else void load(false)
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'Could not update this room member.')

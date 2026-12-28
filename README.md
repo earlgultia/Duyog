@@ -211,3 +211,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 122 QR invitation acceptance recovery: the join page now surfaces Edge Function response details and explains when the accept-room-invitation endpoint is unreachable.
 
 - [x] Phase 123 idempotent room approvals: approving a request that was already activated succeeds safely, the member list refreshes when an old request card is stale, and migration 041 preserves live-session joining.
+
+- [x] Phase 124 room membership identity preservation: profile details no longer overwrite the room membership row ID, so approval, decline, role changes, and removal target the correct database row.

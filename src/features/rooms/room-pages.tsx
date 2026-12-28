@@ -845,7 +845,16 @@ export function RoomMembersPage() {
         : { data: [] }
       setRoomName(room.name)
       setRoomOwnerId(room.owner_id)
-      setMembers(roomMembers.map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
+      setMembers(roomMembers.map((member) => {
+        const profile = profiles?.find((item) => item.id === member.user_id)
+        return {
+          ...member,
+          display_name: profile?.display_name,
+          full_name: profile?.full_name,
+          instrument_role: profile?.instrument_role,
+          avatar_url: profile?.avatar_url,
+        }
+      }))
     }
     setLoading(false)
   }, [id])

@@ -9,6 +9,18 @@ import { z } from 'zod'
 const instrumentRoles = ['Lead Guitarist','Rhythm Guitarist','Bass Guitarist','Drummer','Keyboardist','Pianist','Lead Vocalist','Backing Vocalist','Worship Leader','Music Director','Sound Engineer','Other']
 type Profile = { full_name: string; display_name: string; instrument_role: string | null; phone: string | null; avatar_url: string | null }
 const profileSchema = z.object({ full_name: z.string().trim().min(2, 'Enter your full name.'), display_name: z.string().trim().min(2, 'Enter a display name.'), instrument_role: z.string(), phone: z.string().trim(), avatar_url: z.string().trim().url('Enter a valid image URL.').or(z.literal('')) })
+const avatarCacheKey = (userId: string) => `duyog-profile-avatar:${userId}`
+function readCachedAvatar(userId?: string, metadataAvatar?: unknown) {
+  if (typeof metadataAvatar === 'string' && metadataAvatar) return metadataAvatar
+  if (!userId || typeof window === 'undefined') return ''
+  try { return window.localStorage.getItem(avatarCacheKey(userId)) ?? '' } catch { return '' }
+}
+function cacheAvatar(userId: string, url: string) {
+  try {
+    if (url) window.localStorage.setItem(avatarCacheKey(userId), url)
+    else window.localStorage.removeItem(avatarCacheKey(userId))
+  } catch { /* Storage may be disabled; the profile query remains the source of truth. */ }
+}
 
 function ProfileTopbar({ current }: { current: string }) {
   return <header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{current}</span></nav></header>
@@ -77,7 +89,12 @@ export function ProfilePage() {
     const publicUrl = `${supabase.storage.from('profile-images').getPublicUrl(objectPath).data.publicUrl}?v=${Date.now()}`
     const { error: profileError } = await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', user.id)
     if (profileError) setError(`Image uploaded, but your profile could not be updated: ${profileError.message}`)
-    else { setProfile((current) => ({ ...current, avatar_url: publicUrl })); setMessage('Profile image updated.') }
+    else {
+      setProfile((current) => ({ ...current, avatar_url: publicUrl }))
+      cacheAvatar(user.id, publicUrl)
+      void supabase.auth.updateUser({ data: { avatar_url: publicUrl } })
+      setMessage('Profile image updated.')
+    }
     setUploadingAvatar(false)
   }
 
@@ -122,7 +139,7 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const [name, setName] = useState('')
-  const [avatarUrl, setAvatarUrl] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState(() => readCachedAvatar(user?.id, user?.user_metadata.avatar_url))
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
@@ -135,10 +152,17 @@ export function DashboardPage() {
     async function load() {
       if (!supabase || !user) { setError('Connect Supabase and sign in to load your workspace.'); setLoading(false); return }
       const today = new Date().toISOString().slice(0, 10)
+      setAvatarUrl(readCachedAvatar(user.id, user.user_metadata.avatar_url))
+      void supabase.from('profiles').select('avatar_url').eq('id', user.id).maybeSingle().then(({ data }) => {
+        if (!alive || !data) return
+        const nextAvatarUrl = data.avatar_url ?? ''
+        setAvatarUrl(nextAvatarUrl)
+        cacheAvatar(user.id, nextAvatarUrl)
+      })
       const recentSessionMemberships = supabase.from('room_session_members').select('session_id,role').eq('user_id', user.id).order('joined_at', { ascending: false }).limit(6)
       const activeRoomMemberships = supabase.from('room_memberships').select('room_id').eq('user_id', user.id).eq('status', 'active')
       const [profileResult, songsCount, roomsCount, upcomingRooms, recentSongs, recentRooms] = await Promise.all([
-        supabase.from('profiles').select('display_name,full_name,avatar_url').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('display_name,full_name').eq('id', user.id).maybeSingle(),
         supabase.from('songs').select('id', { count: 'exact', head: true }).is('deleted_at', null),
         supabase.from('rooms').select('id', { count: 'exact', head: true }).eq('owner_id', user.id).is('archived_at', null),
         supabase.from('rooms').select('id,name,service_date,service_time,service_location,owner_id,organization_id').eq('owner_id', user.id).is('archived_at', null).gte('service_date', today).order('service_date').limit(5),
@@ -153,7 +177,6 @@ export function DashboardPage() {
         ...(recentRooms.data ?? []).map((item) => ({ id: `room-${item.id}`, title: item.name, detail: item.service_date ? `Next service ${new Date(`${item.service_date}T12:00:00`).toLocaleDateString()}` : 'Worship room', date: item.updated_at, to: `/rooms/${item.id}`, kind: 'room' as const })),
       ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
       setName(profileResult.data?.display_name || profileResult.data?.full_name || user.user_metadata.display_name || user.email?.split('@')[0] || 'there')
-      setAvatarUrl(profileResult.data?.avatar_url ?? '')
       setStats({ songs: songsCount.count ?? 0, rooms: roomsCount.count ?? 0, upcoming: (upcomingRooms.data ?? []).filter((room) => room.service_date !== null), recent })
       setLoading(false)
 
@@ -252,7 +275,7 @@ export function DashboardPage() {
     URL.revokeObjectURL(url)
   }
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
-  return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" /><span><b>DUYOG</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
+  return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" /><span><b>DUYOG</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" fetchPriority="high" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
     <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
     <section className="dashboard-stats" aria-label="Workspace statistics"><article><span>SONGS</span><b>{loading ? '—' : stats.songs}</b><small>Your song library</small></article><article><span>ROOMS</span><b>{loading ? '—' : stats.rooms}</b><small>Teams you host</small></article><article><span>UPCOMING SERVICES</span><b>{loading ? '—' : stats.upcoming.length}</b><small>Planned worship dates</small></article></section>
     {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><div className="dashboard-upcoming-actions"><button type="button" className="button button-ghost" onClick={exportUpcomingCalendar}><CalendarDays size={13} /> Add to calendar</button><Link to="/calendar">Calendar <ArrowUpRight size={13} /></Link><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></div></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{[service.organizationName || 'Worship team', service.hostName ? `Host: ${service.hostName}` : '', service.service_time ? new Date(`1970-01-01T${service.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', service.service_location || ''].filter(Boolean).join(' · ')}</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}

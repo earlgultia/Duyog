@@ -208,6 +208,12 @@ function useSessionBundle(sessionId: string) {
       return { ...current, state, session: { ...current.session, status: state.status } }
     })
   }, [sessionId])
+  const applyPresentation = useCallback((state: PresentationState) => {
+    setBundle((current) => {
+      if (!current || current.session.id !== sessionId || state.revision < current.state.revision) return current
+      return { ...current, state, session: { ...current.session, status: state.status } }
+    })
+  }, [sessionId])
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
   useEffect(() => {
     const client = supabase
@@ -223,7 +229,7 @@ function useSessionBundle(sessionId: string) {
       })
     return () => { void client.removeChannel(channel) }
   }, [load, refreshPresentation, sessionId])
-  return { bundle, loading, error, connection, reload: () => load(), refresh: () => load(false) }
+  return { bundle, loading, error, connection, reload: () => load(), refresh: () => load(false), applyPresentation }
 }
 
 function activeSong(bundle: SessionBundle) {
@@ -250,12 +256,17 @@ function useEndedSessionReviewKeys(ended: boolean | undefined, moveReview: (dire
   }, [ended, moveReview])
 }
 
-function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, canEndSession = true) {
+function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, applyPresentation: (state: PresentationState) => void, canEndSession = true) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const song = activeSong(bundle)
+  const [optimisticPosition, setOptimisticPosition] = useState<{ songPosition: number; sectionPosition: number; revision: number } | null>(null)
+  useEffect(() => {
+    if (optimisticPosition && bundle.state.revision > optimisticPosition.revision) setOptimisticPosition(null)
+  }, [bundle.state.revision, optimisticPosition])
+  const songPosition = optimisticPosition?.songPosition ?? bundle.state.current_song_position
+  const song = bundle.songs[songPosition] ?? activeSong(bundle)
   const sections = getSongSections(song)
-  const currentSectionPosition = Math.min(bundle.state.current_section_position, sections.length - 1)
+  const currentSectionPosition = Math.min(optimisticPosition?.sectionPosition ?? bundle.state.current_section_position, sections.length - 1)
   const currentSongPosition = song ? bundle.songs.findIndex((item) => item.id === song.id) : -1
 
   async function change(songPosition: number, sectionPosition: number, status = bundle.state.status) {
@@ -263,7 +274,8 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
     const targetSong = bundle.songs[songPosition]
     if (!targetSong) return
     setPending(true); setError('')
-    const { error: changeError } = await supabase.rpc('change_presentation', {
+    setOptimisticPosition({ songPosition, sectionPosition, revision: bundle.state.revision })
+    const { data: changedState, error: changeError } = await supabase.rpc('change_presentation', {
       p_session_id: bundle.session.id,
       p_room_song_id: targetSong.id,
       p_section_position: sectionPosition,
@@ -271,8 +283,9 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
       p_expected_revision: bundle.state.revision,
     })
     setPending(false)
-    if (changeError) { setError(changeError.message); await reload() }
-    else await reload()
+    if (changeError) { setOptimisticPosition(null); setError(changeError.message); await reload() }
+    else if (changedState) { applyPresentation(changedState as PresentationState); setOptimisticPosition(null) }
+    else { setOptimisticPosition(null); await reload() }
   }
 
   function next() {
@@ -409,7 +422,7 @@ function PrivateSongNote({ roomSongId }: { roomSongId: string | null }) {
 export function HostSessionPage() {
   const { id = '' } = useParams()
   const { user } = useAuth()
-  const { bundle, loading, error, connection, reload } = useSessionBundle(id)
+  const { bundle, loading, error, connection, reload, applyPresentation } = useSessionBundle(id)
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading live session...</div>
   if (!bundle) return <main className="song-page"><div className="song-content"><p className="song-error">{error}</p><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></div></main>
   const membership = bundle.roomMembers.find((member) => member.user_id === user?.id && member.status === 'active')
@@ -417,14 +430,14 @@ export function HostSessionPage() {
   const canControl = Boolean(isHost || (membership?.role === 'co_host' && membership.co_host_permissions?.control_session))
   const canEnd = Boolean(isHost || (membership?.role === 'co_host' && membership.co_host_permissions?.end_session))
   const canManageMembers = Boolean(isHost || (membership?.role === 'co_host' && membership.co_host_permissions?.manage_members))
-  return <SessionController bundle={bundle} connection={connection} canControl={canControl} canEnd={canEnd} canManageMembers={canManageMembers} reload={reload} />
+  return <SessionController bundle={bundle} connection={connection} canControl={canControl} canEnd={canEnd} canManageMembers={canManageMembers} reload={reload} applyPresentation={applyPresentation} />
 }
 
-function SessionController({ bundle, connection, canControl, canEnd, canManageMembers, reload }: { bundle: SessionBundle; connection: 'connecting' | 'connected' | 'reconnecting'; canControl: boolean; canEnd: boolean; canManageMembers: boolean; reload: () => Promise<void> }) {
+function SessionController({ bundle, connection, canControl, canEnd, canManageMembers, reload, applyPresentation }: { bundle: SessionBundle; connection: 'connecting' | 'connected' | 'reconnecting'; canControl: boolean; canEnd: boolean; canManageMembers: boolean; reload: () => Promise<void>; applyPresentation: (state: PresentationState) => void }) {
   const manager = canControl
   void canEnd
   void canManageMembers
-  const controls = useSessionControls(bundle, reload, canEnd)
+  const controls = useSessionControls(bundle, reload, applyPresentation, canEnd)
   const { song, sections, currentSectionPosition, currentSongPosition } = controls
   const [reviewPosition, setReviewPosition] = useState<{ song: number; section: number } | null>(null)
   const ended = bundle.state.status === 'ended'
@@ -625,5 +638,5 @@ export function ProjectorDisplayPage() {
   }
   if (loading) return <div className="song-loading full-height">Connecting projector display...</div>
   if (!bundle) return <main className="projector-page"><p className="song-error">{error}</p><ButtonLink to="/sessions" variant="secondary">Back to sessions</ButtonLink></main>
-  return <main className="projector-page"><header className="projector-toolbar"><span className="projector-brand">DUYOG <i>·</i> {bundle.roomName}</span><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><ConnectionBadge status={connection} /><button className="button button-ghost" onClick={() => void toggleFullscreen()}><Maximize2 size={14} /> {fullscreen ? 'Exit full screen' : 'Full screen'}</button></header><div className="projector-content"><CurrentSlide song={displaySong} section={displaySection} index={displayPosition} total={displaySections.length} showArtist={false} /><footer><span>{bundle.session.title || bundle.roomName}</span>{serviceContext(bundle) && <span className="projector-service-context">{serviceContext(bundle)}</span>}{ended ? <div className="projector-review-controls"><button className="round-control" aria-label="Previous slide" disabled={reviewSongIndex === 0 && displayPosition === 0} onClick={() => moveReview(-1)}><ArrowLeft size={18} /></button><span>SONG {reviewSongIndex + 1} / {bundle.songs.length} · SECTION {displayPosition + 1} / {displaySections.length}</span><button className="round-control next-control" aria-label="Next slide" disabled={reviewSongIndex === bundle.songs.length - 1 && displayPosition >= displaySections.length - 1} onClick={() => moveReview(1)}><ArrowRight size={18} /></button></div> : <span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span>}</footer></div></main>
+  return <main className="projector-page"><header className="projector-toolbar"><span className="projector-brand">DUYOG <i>·</i> {bundle.roomName}</span><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><ConnectionBadge status={connection} /><Link className="button button-ghost projector-exit" to={`/sessions/${bundle.session.id}/host`}><ArrowLeft size={14} /> Back to live session</Link><button className="button button-ghost projector-fullscreen" onClick={() => void toggleFullscreen()}><Maximize2 size={14} /> {fullscreen ? 'Exit full screen' : 'Full screen'}</button></header><div className="projector-content"><CurrentSlide song={displaySong} section={displaySection} index={displayPosition} total={displaySections.length} showArtist={false} /><footer><span>{bundle.session.title || bundle.roomName}</span>{serviceContext(bundle) && <span className="projector-service-context">{serviceContext(bundle)}</span>}{ended ? <div className="projector-review-controls"><button className="round-control" aria-label="Previous slide" disabled={reviewSongIndex === 0 && displayPosition === 0} onClick={() => moveReview(-1)}><ArrowLeft size={18} /></button><span>SONG {reviewSongIndex + 1} / {bundle.songs.length} · SECTION {displayPosition + 1} / {displaySections.length}</span><button className="round-control next-control" aria-label="Next slide" disabled={reviewSongIndex === bundle.songs.length - 1 && displayPosition >= displaySections.length - 1} onClick={() => moveReview(1)}><ArrowRight size={18} /></button></div> : <span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span>}</footer></div></main>
 }

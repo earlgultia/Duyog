@@ -197,7 +197,7 @@ function LaunchIntro() {
   const [visible, setVisible] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
     if (!visible) return
-    const timeout = window.setTimeout(() => setVisible(false), 1250)
+    const timeout = window.setTimeout(() => setVisible(false), 2200)
     return () => window.clearTimeout(timeout)
   }, [visible])
 

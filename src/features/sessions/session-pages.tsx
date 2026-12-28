@@ -572,7 +572,7 @@ export function MemberDisplayPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { bundle, loading, error, connection, refresh, refreshMemberAccess } = useSessionBundle(id)
+  const { bundle, loading, error, connection, reload, refresh, refreshMemberAccess } = useSessionBundle(id)
   const [displayPreferences, setDisplayPreferences] = useState<MemberDisplayPreferences>({ showChords: true, transpose: 0, fontSize: 28, theme: 'dark', autoScroll: false, autoScrollSpeed: 25, keepScreenAwake: false, orientation: 'auto' })
   const displayPreferencesRef = useRef(displayPreferences)
   const savedPreferencesRef = useRef(displayPreferences)
@@ -735,7 +735,7 @@ export function MemberDisplayPage() {
 
 export function ProjectorDisplayPage() {
   const { id = '' } = useParams()
-  const { bundle, loading, error, connection } = useSessionBundle(id)
+  const { bundle, loading, error, connection, reload } = useSessionBundle(id)
   const [fullscreen, setFullscreen] = useState(false)
   const [reviewPosition, setReviewPosition] = useState<{ song: number; section: number } | null>(null)
   const sections = useMemo(() => getSongSections(bundle ? activeSong(bundle) : null), [bundle])

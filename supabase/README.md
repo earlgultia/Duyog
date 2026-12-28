@@ -28,9 +28,10 @@ These SQL files are ordered. Apply them once to a new Supabase project using **S
 22. Open `migrations/202612270022_pending_room_requester_profiles.sql`, paste it into a twenty-second new query, and run it. This lets room managers see a pending requester’s display name and instrument role when reviewing access.
 23. Open `migrations/202612270023_pending_request_room_visibility.sql`, paste it into a twenty-third new query, and run it. This lets requesters see the room name and pending or declined status in their Rooms list.
 24. Open `migrations/202612270024_secure_song_save.sql`, paste it into a twenty-fourth new query, and run it. This fixes song saves rejected by table-level RLS while checking the signed-in owner and organization permissions inside the atomic save operation.
-25. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
-26. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
-27. To enable **Continue with Google**, configure Google under Supabase **Authentication → Sign In / Providers** with your Google OAuth client ID and secret. Add the callback URL shown by Supabase to the authorized redirect URIs in Google Cloud, then keep the app origin in Supabase’s allowed redirect URLs.
+25. Open `migrations/202612270025_create_room_with_host.sql`, paste it into a twenty-fifth new query, and run it. This creates a room and its host membership together after checking the signed-in user and organization permissions.
+26. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
+27. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
+28. To enable **Continue with Google**, configure Google under Supabase **Authentication → Sign In / Providers** with your Google OAuth client ID and secret. Add the callback URL shown by Supabase to the authorized redirect URIs in Google Cloud, then keep the app origin in Supabase’s allowed redirect URLs.
 
 Run the files in numeric order. The migration files are also suitable for later Supabase CLI use. Do not paste multiple files into a single query before the preceding file has succeeded.
 

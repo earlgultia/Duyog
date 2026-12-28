@@ -104,12 +104,16 @@ export function RoomCreatePage() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the room details.'); return }
     if (!supabase || !user) { setError('Connect Supabase and sign in before creating a room.'); return }
     setPending(true)
-    const { data, error: createError } = await supabase.from('rooms').insert({ owner_id: user.id, organization_id: organizationId || null, name: parsed.data.name, description: parsed.data.description || null, service_date: parsed.data.serviceDate || null, visibility: organizationId ? 'organization' : 'private', require_approval: parsed.data.requireApproval }).select('id').single()
-    if (createError || !data) { setPending(false); setError(createError?.message ?? 'Room could not be created.'); return }
-    const { error: memberError } = await supabase.from('room_memberships').insert({ room_id: data.id, user_id: user.id, role: 'host', status: 'active' })
+    const { data: roomId, error: createError } = await supabase.rpc('create_room_with_host', {
+      p_name: parsed.data.name,
+      p_description: parsed.data.description || null,
+      p_service_date: parsed.data.serviceDate || null,
+      p_require_approval: parsed.data.requireApproval,
+      p_organization_id: organizationId || null,
+    })
     setPending(false)
-    if (memberError) { navigate(`/rooms/${data.id}`, { replace: true, state: { setupNotice: memberError.message } }); return }
-    navigate(`/rooms/${data.id}`, { replace: true })
+    if (createError || !roomId) { setError(createError?.message ?? 'Room could not be created.'); return }
+    navigate(`/rooms/${roomId}`, { replace: true })
   }
   return <main className="song-page"><RoomTopbar><Link className="topbar-cancel" to="/rooms">Cancel</Link></RoomTopbar><div className="song-content room-form-content"><Link className="song-back" to="/rooms"><ArrowLeft size={14} /> Rooms</Link><p className="eyebrow"><span className="eyebrow-dot" /> ROOM SETUP</p><h1>Create a room.</h1><p className="song-subtitle">A room is your reusable space for a worship team and its set lists.</p><form className="room-form" onSubmit={submit} noValidate><label className="editor-field"><span>Room name <b>*</b></span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Sunday worship team" /></label><label className="editor-field"><span>Description</span><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="A little context for your team" /></label>{organizations.length > 0 && <label className="editor-field"><span>Organization (optional)</span><select value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}><option value="">Personal room</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>}<label className="editor-field"><span>Next service date (optional)</span><input type="date" value={serviceDate} onChange={(event) => setServiceDate(event.target.value)} /><small>This date appears on your workspace so the team can plan ahead.</small></label><label className="room-check-setting"><input type="checkbox" checked={requireApproval} onChange={(event) => setRequireApproval(event.target.checked)} /><span><b>Approve member requests</b><small>New members wait for a host to approve them.</small></span></label>{error && <RoomError message={error} />}<div className="room-form-footer"><span>{organizationId ? 'Organization visibility still does not grant live-session access.' : 'Only you can see this room until you invite members.'}</span><button className="button button-primary" disabled={pending}>{pending && <LoaderCircle className="spin" size={15} />} Create room <ArrowUpRight size={15} /></button></div></form></div></main>
 }

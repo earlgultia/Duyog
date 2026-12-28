@@ -1,4 +1,4 @@
-import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom'
+import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Building2, Guitar, House, MonitorPlay, Music2, Radio, RefreshCw, Smartphone, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../components/ui/button'
@@ -109,6 +109,12 @@ function HomePage() {
     </main>
   )
 }
+
+function HomeRoute() {
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return isStandalone ? <Navigate to="/login" replace /> : <HomePage />
+}
+
 function FoundationPage({ title }: { title: string }) {
   return <AppShell><section className="foundation-page"><Link className="back-link" to="/"><ArrowLeft size={15} /> Back to home</Link><div className="foundation-mark"><Guitar size={23} /></div><p className="eyebrow">DUYOG FOUNDATION</p><h1>{title}</h1><p>This route is in place for the next implementation phase. No account or backend action is simulated here.</p><div className={`setup-status ${isSupabaseConfigured ? 'configured' : ''}`}><span />{isSupabaseConfigured ? 'Supabase environment values detected' : 'Supabase connection is not configured yet'}</div><ButtonLink to="/" variant="secondary">Return to DUYOG</ButtonLink></section></AppShell>
 }
@@ -143,7 +149,7 @@ function RootLayout() { return <><Outlet /><MobileBottomNav /></> }
 
 export const router = createBrowserRouter([
   { element: <RootLayout />, children: [
-  { path: '/', element: <HomePage /> },
+  { path: '/', element: <HomeRoute /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/terms', element: <TermsPage /> },
   { path: '/privacy', element: <PrivacyPage /> },

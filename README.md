@@ -225,3 +225,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 129 compact login card: remove the large welcome heading, place the app icon and DUYOG wordmark in that heading position, and reduce the login card width and padding.
 
 - [x] Phase 130 installed login routing: browser sign-in keeps the Home link, while standalone PWA sign-in hides it using display-mode and iOS standalone detection.
+
+- [x] Phase 131 installed app entry: the PWA manifest opens at /login and standalone visits to / redirect there; browser visits to / continue to show the landing page.

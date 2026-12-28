@@ -1,5 +1,5 @@
 import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocation } from 'react-router-dom'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Building2, Guitar, House, MonitorPlay, Music2, Radio, RefreshCw, Smartphone, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../components/ui/button'
 import { AppShell } from '../components/shared/app-shell'
@@ -190,5 +190,17 @@ export const router = createBrowserRouter([
 ])
 
 export function AppRouter() {
-  return <AuthProvider><PwaStatus /><Suspense fallback={<div className="auth-loading">Opening your Praisely workspace…</div>}><RouterProvider router={router} /></Suspense></AuthProvider>
+  return <AuthProvider><LaunchIntro /><PwaStatus /><Suspense fallback={<div className="auth-loading">Opening your Praisely workspace…</div>}><RouterProvider router={router} /></Suspense></AuthProvider>
+}
+
+function LaunchIntro() {
+  const [visible, setVisible] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    if (!visible) return
+    const timeout = window.setTimeout(() => setVisible(false), 1250)
+    return () => window.clearTimeout(timeout)
+  }, [visible])
+
+  if (!visible) return null
+  return <div className="launch-intro" aria-hidden="true"><div className="launch-mark"><span className="launch-wave launch-wave-one" /><span className="launch-wave launch-wave-two" /><img className="launch-icon" src="/icon-512.png" alt="" /></div><div className="launch-equalizer"><i /><i /><i /><i /><i /></div><strong className="launch-wordmark">PRAISELY</strong><span className="launch-tagline">YOUR SONGS. HIS GLORY.</span></div>
 }

@@ -112,7 +112,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .install-share-hint span { color:#c2c4b9; font-size:10px; line-height:1.5; }
 .install-dialog-done { width:100%; min-height:42px; margin-top:21px; justify-content:center; }
 @media (max-width:650px) { .install-app-button { min-height:36px; padding:0 9px; gap:6px; border-radius:7px; font-size:10px; }.install-app-button svg { flex:0 0 14px; width:14px; height:14px; }.landing-nav { gap:8px; }.landing-nav .brand { gap:7px; font-size:12px; letter-spacing:.16em; }.landing-nav-links { flex:0 1 auto; min-width:0; gap:9px; font-size:11px; }.landing-nav-links>a:last-child { flex:0 0 auto; white-space:nowrap; }.install-dialog { padding:23px 20px; } }
-.dashboard-topbar { position: sticky; top: 0; z-index: 20; height: 76px; padding: 0 clamp(20px, 5vw, 76px); gap: 20px; border-bottom-color: #ffffff12; background: #11130fec; backdrop-filter: blur(18px); }
+.dashboard-topbar { height: 76px; padding: 0 clamp(20px, 5vw, 76px); gap: 20px; border-bottom-color: #ffffff12; background: #11130fec; backdrop-filter: blur(18px); }
 .dashboard-brand { display: inline-flex; align-items: center; gap: 11px; min-width: 205px; color: #f1f2ea; text-decoration: none; }
 .dashboard-brand img { width: 38px; height: 38px; border: 1px solid #ffffff1a; border-radius: 11px; box-shadow: 0 5px 16px #0003; }
 .dashboard-brand>span,.dashboard-user-copy { display: grid; gap: 4px; }.dashboard-brand b { font-size: 12px; letter-spacing: .19em; }.dashboard-brand small { color: #82867a; font-size: 9px; letter-spacing: .04em; }
@@ -242,7 +242,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .section-editor-body { grid-template-columns:minmax(0,1fr); }
   .section-editor-header { min-width:0; }
   .section-editor-header>input { min-width:0; }
-  .editor-footer>div { flex-wrap:wrap; }
+  .editor-footer { align-items:stretch; gap:8px; }
+  .editor-footer>span { line-height:1.5; }
+  .editor-footer>div { width:100%; justify-content:flex-end; gap:9px; flex-wrap:nowrap; }
+  .editor-footer>div>.button { flex:1 1 auto; min-width:0; min-height:42px; padding-inline:12px; white-space:nowrap; }
+  .editor-footer>div>.topbar-cancel { flex:0 0 auto; padding:10px 5px; white-space:nowrap; }
   .room-form { gap:14px; padding:16px 14px; }
   .room-form-footer { align-items:stretch; }
   .room-form-footer .button { width:100%; min-height:42px; justify-content:center; }
@@ -347,7 +351,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .host-control-bar { justify-content:flex-start; flex-wrap:wrap; }
 }
 @media (min-width:701px) {
-  .dashboard-topbar { position:sticky; top:0; z-index:20; height:76px; padding:0 clamp(20px,5vw,76px); gap:20px; border-bottom-color:#ffffff12; background:#11130fec; backdrop-filter:blur(18px); }
+  .dashboard-topbar { height:76px; padding:0 clamp(20px,5vw,76px); gap:20px; border-bottom-color:#ffffff12; background:#11130fec; backdrop-filter:blur(18px); }
 }
 @media (max-width:760px) {
   html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
@@ -394,7 +398,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (display-mode:standalone) {
   .landing-page,.dashboard-page { padding-top:env(safe-area-inset-top); }
   .landing-nav { position:relative; z-index:20; background:#10120f; }
-  .dashboard-topbar { top:env(safe-area-inset-top); background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .dashboard-topbar { background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
   .song-page { padding-top:env(safe-area-inset-top); }
   .song-topbar { top:env(safe-area-inset-top); background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
 }
@@ -408,3 +412,4 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @keyframes login-field-focus { 0% { box-shadow:0 0 0 0 #d7f37800; } 55% { box-shadow:0 0 0 4px #d7f37820; } 100% { box-shadow:0 0 0 3px #d7f37812; } }
 @keyframes login-field-filled { from { background-color:#24301a; } to { background-color:#1a1e17; } }
 @media (prefers-reduced-motion:reduce) { .login-card .form-field,.login-card .form-field>span,.login-card .form-field input { transition:none; animation:none !important; } }
+.profile-image-field{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}.profile-image-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}.profile-image-field>.button{min-height:40px}.profile-image-field>small{flex-basis:100%;color:#aeb0a5;font-size:11px;line-height:1.5}

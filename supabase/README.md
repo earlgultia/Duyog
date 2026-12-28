@@ -21,8 +21,9 @@ These SQL files are ordered. Apply them once to a new Supabase project using **S
 15. Open `migrations/202612270015_remove_live_participant.sql`, paste it into a fifteenth new query, and run it. This lets authorized room managers remove a participant from a live session.
 16. Open `migrations/202612270016_room_invitation_expiry_default.sql`, paste it into a sixteenth new query, and run it. This adds a room-level default expiry for new QR invitations.
 17. Open `migrations/202612270017_rejoin_live_session.sql`, paste it into a seventeenth new query, and run it. This records why a participant left and permits active room members to rejoin if they left voluntarily.
-18. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
-19. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
+18. Open `migrations/202612270018_profile_images.sql`, paste it into an eighteenth new query, and run it. This creates the public profile image bucket and limits uploads, replacements, and deletes to each user’s own folder. It accepts common formats including iPhone HEIC/HEIF photos.
+19. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
+20. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
 
 Run the files in numeric order. The migration files are also suitable for later Supabase CLI use. Do not paste multiple files into a single query before the preceding file has succeeded.
 

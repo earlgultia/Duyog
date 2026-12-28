@@ -21,7 +21,7 @@ type RoomMember = { id: string; user_id: string; role: string; status: string; c
 const defaultCoHostPermissions: CoHostPermissions = { manage_playlist: true, manage_invitations: true, manage_members: false, control_session: true, end_session: false }
 
 function RoomTopbar({ children }: { children?: ReactNode }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/praisely-app-icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><Link to="/rooms">Rooms</Link><Link to="/rooms/archived">Archived</Link></nav><div className="song-topbar-action">{children}</div></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><Link to="/rooms">Rooms</Link><Link to="/rooms/archived">Archived</Link></nav><div className="song-topbar-action">{children}</div></header>
 }
 
 function RoomError({ message }: { message: string }) { return <div className="song-error" role="alert">{message}</div> }

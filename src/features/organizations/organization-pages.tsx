@@ -13,7 +13,7 @@ type SharedPlaylistTemplate = { id: string; name: string; updated_at: string; so
 type OrganizationRoom = { id: string; name: string; service_date: string | null; service_time: string | null; service_location: string | null; owner_id: string; require_approval: boolean; membershipStatus: 'active' | 'pending' | 'revoked' | null }
 
 function OrgTopbar({ organizationName }: { organizationName?: string }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/praisely-app-icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{organizationName || 'Organizations'}</span></nav></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{organizationName || 'Organizations'}</span></nav></header>
 }
 function OrgError({ children }: { children: string }) { return <div className="song-error" role="alert">{children}</div> }
 

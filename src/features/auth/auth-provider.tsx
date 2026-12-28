@@ -30,7 +30,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     const { supabase } = await import('../../lib/supabase/client')
-    if (supabase) await supabase.auth.signOut()
+    if (supabase) {
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+    }
   }
   const value = useMemo(() => ({ user: session?.user ?? null, session, loading, signOut }), [session, loading])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

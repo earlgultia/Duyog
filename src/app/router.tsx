@@ -1,9 +1,10 @@
 import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
-import { ArrowLeft, ArrowUpRight, Guitar, House, Music2, Radio, UserRound, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Building2, Guitar, House, Music2, Radio, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../components/ui/button'
 import { AppShell } from '../components/shared/app-shell'
 import { PwaStatus } from '../components/shared/pwa-status'
+import { InstallAppButton } from '../components/shared/install-app-button'
 import { AuthProvider, useAuth } from '../features/auth/auth-provider'
 import { ProtectedRoute } from '../features/auth/protected-route'
 
@@ -46,7 +47,7 @@ function HomePage() {
     <main className="landing-page">
       <header className="landing-nav">
         <Link className="brand" to="/" aria-label="DUYOG home"><img className="landing-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link>
-        <div className="landing-nav-links"><a href="#how-it-works">How it works</a><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
+        <div className="landing-nav-links"><a href="#how-it-works">How it works</a><InstallAppButton /><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="hero-section">
         <div className="hero-copy">
@@ -90,9 +91,10 @@ function MobileBottomNav() {
   if (loading || !user || pathname === '/scan' || pathname.startsWith('/join/') || pathname.endsWith('/host') || pathname.endsWith('/display') || pathname.endsWith('/projector')) return null
   const items = [
     { to: '/dashboard', label: 'Home', icon: House },
-    { to: '/songs', label: 'Songs', icon: Music2 },
+    { to: '/songs', label: 'Song library', icon: Music2 },
     { to: '/rooms', label: 'Rooms', icon: UsersRound },
-    { to: '/profile', label: 'Profile', icon: UserRound },
+    { to: '/sessions', label: 'Sessions', icon: Radio },
+    { to: '/organizations', label: 'Organizations', icon: Building2 },
   ]
   return <nav className="mobile-bottom-nav" aria-label="Main navigation">{items.map(({ to, label, icon: Icon }) => { const active = pathname === to || pathname.startsWith(`${to}/`); return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}><Icon size={18} strokeWidth={active ? 2.2 : 1.7} /><span>{label}</span></Link> })}</nav>
 }

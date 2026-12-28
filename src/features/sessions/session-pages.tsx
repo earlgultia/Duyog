@@ -153,51 +153,63 @@ function useSessionBundle(sessionId: string) {
     const requestId = ++requestSequence.current
     if (!supabase) { setError('Connect Supabase to open this live session.'); setLoading(false); return }
     if (showSpinner) setLoading(true)
-    const fullSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,playlist_snapshot,service_snapshot').eq('id', sessionId).single()
-    let session: (SessionInfo & { playlist_snapshot?: unknown }) | null = fullSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
-    let sessionErrorMessage = fullSession.error?.message
-    if (fullSession.error) {
-      const playlistSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,playlist_snapshot').eq('id', sessionId).single()
-      session = playlistSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
-      sessionErrorMessage = playlistSession.error?.message
-      if (playlistSession.error) {
-        const basicSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status').eq('id', sessionId).single()
-        session = basicSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
-        sessionErrorMessage = basicSession.error?.message
+    const timeout = window.setTimeout(() => {
+      if (requestSequence.current !== requestId) return
+      requestSequence.current += 1
+      setError('Loading this live session took too long. Check your connection, then try again.')
+      setLoading(false)
+    }, 15000)
+    try {
+      const fullSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,playlist_snapshot,service_snapshot').eq('id', sessionId).single()
+      let session: (SessionInfo & { playlist_snapshot?: unknown }) | null = fullSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
+      let sessionErrorMessage = fullSession.error?.message
+      if (fullSession.error) {
+        const playlistSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,playlist_snapshot').eq('id', sessionId).single()
+        session = playlistSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
+        sessionErrorMessage = playlistSession.error?.message
+        if (playlistSession.error) {
+          const basicSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status').eq('id', sessionId).single()
+          session = basicSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
+          sessionErrorMessage = basicSession.error?.message
+        }
       }
-    }
-    if (requestId !== requestSequence.current) return
-    if (!session) { setError(sessionErrorMessage ?? 'Session could not be found.'); setLoading(false); return }
-    const loadRoom = async () => {
-      const fullRoom = await supabase!.from('rooms').select('name,owner_id,service_date,service_time,service_location').eq('id', session!.room_id).single()
-      if (!fullRoom.error) return { data: fullRoom.data, error: null }
-      const basicRoom = await supabase!.from('rooms').select('name,owner_id').eq('id', session!.room_id).single()
-      return { data: basicRoom.data ? { ...basicRoom.data, service_date: null, service_time: null, service_location: null } : null, error: basicRoom.error }
-    }
-    const [{ data: room, error: roomError }, { data: songs, error: songsError }, { data: state, error: stateError }, { data: members, error: membersError }, { data: roomMembers, error: roomMembersError }] = await Promise.all([
-      loadRoom(),
-      supabase.from('room_songs').select('id,position,snapshot').eq('room_id', session.room_id).order('position'),
-      supabase.from('presentation_states').select('session_id,current_room_song_id,current_song_position,current_section_position,status,revision,updated_at').eq('session_id', sessionId).single(),
-      supabase.from('room_session_members').select('user_id,role,left_at,departure_reason').eq('session_id', sessionId),
-      supabase.from('room_memberships').select('id,user_id,role,status,co_host_permissions').eq('room_id', session.room_id),
-    ])
-    if (requestId !== requestSequence.current) return
-    if (roomError || songsError || stateError || membersError || roomMembersError || !room || !state) setError(roomError?.message ?? songsError?.message ?? stateError?.message ?? membersError?.message ?? roomMembersError?.message ?? 'Session state could not be loaded.')
-    else {
-      const ids = [...new Set([...(members ?? []).map((member) => member.user_id), ...(roomMembers ?? []).filter((member) => member.status === 'active' || member.status === 'pending').map((member) => member.user_id)])]
-      const { data: profiles } = ids.length ? await supabase.from('profiles').select('id,display_name,instrument_role,avatar_url').in('id', ids) : { data: [] }
       if (requestId !== requestSequence.current) return
-      const withProfile = (member: { user_id: string }) => profiles?.find((profile) => profile.id === member.user_id)
-      setError('')
-      const sessionSongs = parseSessionPlaylistSnapshot(session.playlist_snapshot)
-      const serviceSnapshot = parseSessionServiceSnapshot(session.service_snapshot)
-      setBundle((current) => current && current.session.id === session.id && state.revision < current.state.revision ? current : {
-        session, roomName: room.name, roomOwnerId: room.owner_id, serviceDate: serviceSnapshot ? serviceSnapshot.date : room.service_date, serviceTime: serviceSnapshot ? serviceSnapshot.time : room.service_time, serviceLocation: serviceSnapshot ? serviceSnapshot.location : room.service_location, serviceSnapshotCaptured: Boolean(serviceSnapshot), songs: sessionSongs.length ? sessionSongs : songs ?? [], state,
-        members: (members ?? []).map((member) => ({ ...member, ...withProfile(member) })),
-        roomMembers: (roomMembers ?? []).map((member) => ({ ...member, ...(member.status === 'active' || member.status === 'pending' ? withProfile(member) : {}) })),
-      })
+      if (!session) { setError(sessionErrorMessage ?? 'Session could not be found.'); return }
+      const loadRoom = async () => {
+        const fullRoom = await supabase!.from('rooms').select('name,owner_id,service_date,service_time,service_location').eq('id', session!.room_id).single()
+        if (!fullRoom.error) return { data: fullRoom.data, error: null }
+        const basicRoom = await supabase!.from('rooms').select('name,owner_id').eq('id', session!.room_id).single()
+        return { data: basicRoom.data ? { ...basicRoom.data, service_date: null, service_time: null, service_location: null } : null, error: basicRoom.error }
+      }
+      const [{ data: room, error: roomError }, { data: songs, error: songsError }, { data: state, error: stateError }, { data: members, error: membersError }, { data: roomMembers, error: roomMembersError }] = await Promise.all([
+        loadRoom(),
+        supabase.from('room_songs').select('id,position,snapshot').eq('room_id', session.room_id).order('position'),
+        supabase.from('presentation_states').select('session_id,current_room_song_id,current_song_position,current_section_position,status,revision,updated_at').eq('session_id', sessionId).single(),
+        supabase.from('room_session_members').select('user_id,role,left_at,departure_reason').eq('session_id', sessionId),
+        supabase.from('room_memberships').select('id,user_id,role,status,co_host_permissions').eq('room_id', session.room_id),
+      ])
+      if (requestId !== requestSequence.current) return
+      if (roomError || songsError || stateError || membersError || roomMembersError || !room || !state) setError(roomError?.message ?? songsError?.message ?? stateError?.message ?? membersError?.message ?? roomMembersError?.message ?? 'Session state could not be loaded.')
+      else {
+        const ids = [...new Set([...(members ?? []).map((member) => member.user_id), ...(roomMembers ?? []).filter((member) => member.status === 'active' || member.status === 'pending').map((member) => member.user_id)])]
+        const { data: profiles } = ids.length ? await supabase.from('profiles').select('id,display_name,instrument_role,avatar_url').in('id', ids) : { data: [] }
+        if (requestId !== requestSequence.current) return
+        const withProfile = (member: { user_id: string }) => profiles?.find((profile) => profile.id === member.user_id)
+        setError('')
+        const sessionSongs = parseSessionPlaylistSnapshot(session.playlist_snapshot)
+        const serviceSnapshot = parseSessionServiceSnapshot(session.service_snapshot)
+        setBundle((current) => current && current.session.id === session.id && state.revision < current.state.revision ? current : {
+          session, roomName: room.name, roomOwnerId: room.owner_id, serviceDate: serviceSnapshot ? serviceSnapshot.date : room.service_date, serviceTime: serviceSnapshot ? serviceSnapshot.time : room.service_time, serviceLocation: serviceSnapshot ? serviceSnapshot.location : room.service_location, serviceSnapshotCaptured: Boolean(serviceSnapshot), songs: sessionSongs.length ? sessionSongs : songs ?? [], state,
+          members: (members ?? []).map((member) => ({ ...member, ...withProfile(member) })),
+          roomMembers: (roomMembers ?? []).map((member) => ({ ...member, ...(member.status === 'active' || member.status === 'pending' ? withProfile(member) : {}) })),
+        })
+      }
+    } catch (loadError) {
+      if (requestSequence.current === requestId) setError(loadError instanceof Error ? loadError.message : 'Live session data could not be loaded. Check your connection and try again.')
+    } finally {
+      window.clearTimeout(timeout)
+      if (requestSequence.current === requestId) setLoading(false)
     }
-    setLoading(false)
   }, [sessionId])
   useEffect(() => { void load() }, [load])
   const refreshPresentation = useCallback(async () => {
@@ -495,7 +507,7 @@ export function HostSessionPage() {
   const { user } = useAuth()
   const { bundle, loading, error, connection, reload, syncPresentation, applyPresentation } = useSessionBundle(id)
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading live session...</div>
-  if (!bundle) return <main className="song-page"><div className="song-content"><p className="song-error">{error}</p><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></div></main>
+  if (!bundle) return <main className="song-page"><div className="song-content"><section className="session-load-recovery"><p className="song-error">{error || 'Live session could not be loaded.'}</p><button className="button button-secondary" onClick={() => void reload()}>Try again</button><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></section></div></main>
   const membership = bundle.roomMembers.find((member) => member.user_id === user?.id && member.status === 'active')
   const isHost = user?.id === bundle.session.host_id || user?.id === bundle.roomOwnerId || membership?.role === 'host'
   const canControl = Boolean(isHost || (membership?.role === 'co_host' && membership.co_host_permissions?.control_session))
@@ -712,7 +724,7 @@ export function MemberDisplayPage() {
     return () => window.clearInterval(timer)
   }, [bundle?.session.id, bundle?.state.status, currentSessionMember?.left_at, refreshMemberAccess, user?.id])
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Connecting to presentation...</div>
-  if (!bundle) return <main className="member-display-page"><p className="song-error">{error}</p><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></main>
+  if (!bundle) return <main className="member-display-page"><section className="session-load-recovery"><p className="song-error">{error || 'The live session could not be loaded.'}</p><button className="button button-secondary" onClick={() => void reload()}>Try again</button><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></section></main>
   if (bundle.state.status !== 'ended' && (!currentSessionMember || currentSessionMember.left_at)) {
     const removed = currentSessionMember?.departure_reason === 'removed'
     return <main className="member-display-page"><div className="session-departed-card"><span className={`session-status ${currentSessionMember ? 'status-paused' : 'status-live'}`}>{currentSessionMember ? 'SESSION ACCESS ENDED' : 'LIVE SESSION'}</span><h1>{currentSessionMember ? 'You are no longer in this session.' : 'Join the live presentation.'}</h1><p>{removed ? 'A room manager removed you from this session. This screen will resume automatically if the host restores your access.' : currentSessionMember ? 'Your room membership is active, so you can rejoin this session.' : 'Your room membership is active. Join the live presentation to follow along.'}</p>{rejoinError && <p className="session-inline-error" role="alert">{rejoinError}</p>}{!removed && <button className="button button-primary" disabled={rejoining} onClick={() => void rejoinSession()}>{rejoining ? <LoaderCircle className="spin" size={14} /> : null} {currentSessionMember ? 'Rejoin session' : 'Join session'}</button>}<ButtonLink to={`/rooms/${bundle.session.room_id}`} variant="secondary">Return to room <ArrowRight size={14} /></ButtonLink></div></main>
@@ -760,6 +772,6 @@ export function ProjectorDisplayPage() {
     else await document.querySelector<HTMLElement>('.projector-page')?.requestFullscreen().catch(() => {})
   }
   if (loading) return <div className="song-loading full-height">Connecting projector display...</div>
-  if (!bundle) return <main className="projector-page"><p className="song-error">{error}</p><ButtonLink to="/sessions" variant="secondary">Back to sessions</ButtonLink></main>
+  if (!bundle) return <main className="projector-page"><section className="session-load-recovery"><p className="song-error">{error || 'The projector session could not be loaded.'}</p><button className="button button-secondary" onClick={() => void reload()}>Try again</button><ButtonLink to="/sessions" variant="secondary">Back to sessions</ButtonLink></section></main>
   return <main className="projector-page"><header className="projector-toolbar"><span className="projector-brand">DUYOG <i>·</i> {bundle.roomName}</span><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><ConnectionBadge status={connection} /><Link className="button button-ghost projector-exit" to={`/sessions/${bundle.session.id}/host`}><ArrowLeft size={14} /> Back to live session</Link><button className="button button-ghost projector-fullscreen" onClick={() => void toggleFullscreen()}><Maximize2 size={14} /> {fullscreen ? 'Exit full screen' : 'Full screen'}</button></header><div className="projector-content"><CurrentSlide song={displaySong} section={displaySection} index={displayPosition} total={displaySections.length} showArtist={false} /><footer><span>{bundle.session.title || bundle.roomName}</span>{serviceContext(bundle) && <span className="projector-service-context">{serviceContext(bundle)}</span>}{ended ? <div className="projector-review-controls"><button className="round-control" aria-label="Previous slide" disabled={reviewSongIndex === 0 && displayPosition === 0} onClick={() => moveReview(-1)}><ArrowLeft size={18} /></button><span>SONG {reviewSongIndex + 1} / {bundle.songs.length} · SECTION {displayPosition + 1} / {displaySections.length}</span><button className="round-control next-control" aria-label="Next slide" disabled={reviewSongIndex === bundle.songs.length - 1 && displayPosition >= displaySections.length - 1} onClick={() => moveReview(1)}><ArrowRight size={18} /></button></div> : <span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span>}</footer></div></main>
 }

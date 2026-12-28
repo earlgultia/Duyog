@@ -213,3 +213,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 123 idempotent room approvals: approving a request that was already activated succeeds safely, the member list refreshes when an old request card is stale, and migration 041 preserves live-session joining.
 
 - [x] Phase 124 room membership identity preservation: profile details no longer overwrite the room membership row ID, so approval, decline, role changes, and removal target the correct database row.
+
+- [x] Phase 125 live-session loading recovery: session bundle requests now catch failures, stop the spinner after a 15-second deadline, invalidate late responses, and expose retry actions in host, member, and projector views.

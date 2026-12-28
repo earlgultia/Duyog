@@ -413,3 +413,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @keyframes login-field-filled { from { background-color:#24301a; } to { background-color:#1a1e17; } }
 @media (prefers-reduced-motion:reduce) { .login-card .form-field,.login-card .form-field>span,.login-card .form-field input { transition:none; animation:none !important; } }
 .profile-image-field{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}.profile-image-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}.profile-image-field>.button{min-height:40px}.profile-image-field>small{flex-basis:100%;color:#aeb0a5;font-size:11px;line-height:1.5}
+.editor-footer .button{min-height:36px;padding-inline:11px;gap:7px;font-size:10px}
+@media(max-width:760px){.editor-footer>div>.button{flex:0 0 auto;min-width:0;min-height:36px;padding-inline:10px;font-size:9px;white-space:nowrap}}
+.dashboard-user-avatar{overflow:hidden}.dashboard-user-avatar img{display:block;width:100%;height:100%;object-fit:cover}

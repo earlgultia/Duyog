@@ -85,6 +85,16 @@ function FoundationPage({ title }: { title: string }) {
 
 function RoutePage({ title }: { title: string }) { return <FoundationPage title={title} /> }
 
+function prefetchRoute(path: string) {
+  if (path === '/dashboard' || path === '/profile') void import('../features/profile/profile-pages')
+  else if (path.startsWith('/songs')) void import('../features/songs/song-pages')
+  else if (path.startsWith('/rooms')) void import('../features/rooms/room-pages')
+  else if (path.startsWith('/sessions')) void import('../features/sessions/session-pages')
+  else if (path.startsWith('/organizations')) void import('../features/organizations/organization-pages')
+  else if (path === '/settings') void import('../features/settings/settings-page')
+  else if (path === '/scan') void import('../features/rooms/qr-scan-page')
+}
+
 function MobileBottomNav() {
   const { user, loading } = useAuth()
   const { pathname } = useLocation()
@@ -96,7 +106,7 @@ function MobileBottomNav() {
     { to: '/sessions', label: 'Sessions', icon: Radio },
     { to: '/organizations', label: 'Organizations', icon: Building2 },
   ]
-  return <nav className="mobile-bottom-nav" aria-label="Main navigation">{items.map(({ to, label, icon: Icon }) => { const active = pathname === to || pathname.startsWith(`${to}/`); return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}><Icon size={18} strokeWidth={active ? 2.2 : 1.7} /><span>{label}</span></Link> })}</nav>
+  return <nav className="mobile-bottom-nav" aria-label="Main navigation">{items.map(({ to, label, icon: Icon }) => { const active = pathname === to || pathname.startsWith(`${to}/`); const prefetch = () => prefetchRoute(to); return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onPointerEnter={prefetch} onFocus={prefetch} onTouchStart={prefetch}><Icon size={18} strokeWidth={active ? 2.2 : 1.7} /><span>{label}</span></Link> })}</nav>
 }
 
 function RootLayout() { return <><Outlet /><MobileBottomNav /></> }

@@ -391,3 +391,18 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion:reduce) {
   .landing-nav,.hero-copy>.eyebrow,.hero-copy>h1,.hero-copy>.hero-description,.hero-copy>.hero-actions,.hero-copy>.hero-note,.hero-art,.card-front,.card-back,.chip-one,.chip-two,.login-card,.login-card-brand,.login-card .auth-back,.login-card .auth-heading,.login-card .auth-form,.login-card .auth-switch { animation:none !important; }
 }
+@media (display-mode:standalone) {
+  .landing-page,.dashboard-page { padding-top:env(safe-area-inset-top); }
+  .landing-nav { position:relative; z-index:20; background:#10120f; }
+  .dashboard-topbar { background:#11130f; -webkit-backdrop-filter:none; backdrop-filter:none; }
+}
+.login-card .form-field { transition:color .2s ease,transform .2s ease; }
+.login-card .form-field>span { transition:color .2s ease,transform .2s ease; }
+.login-card .form-field:focus-within { color:#d7f378; transform:translateY(-1px); }
+.login-card .form-field:focus-within>span { color:#d7f378; transform:translateX(2px); }
+.login-card .form-field input { transition:border-color .2s ease,box-shadow .2s ease,background-color .2s ease; }
+.login-card .form-field input:focus { animation:login-field-focus .42s ease-out; }
+.login-card .form-field input:not(:placeholder-shown) { animation:login-field-filled .26s ease-out; border-color:#d7f3784d; background-color:#1a1e17; }
+@keyframes login-field-focus { 0% { box-shadow:0 0 0 0 #d7f37800; } 55% { box-shadow:0 0 0 4px #d7f37820; } 100% { box-shadow:0 0 0 3px #d7f37812; } }
+@keyframes login-field-filled { from { background-color:#24301a; } to { background-color:#1a1e17; } }
+@media (prefers-reduced-motion:reduce) { .login-card .form-field,.login-card .form-field>span,.login-card .form-field input { transition:none; animation:none !important; } }

@@ -783,9 +783,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 @media(max-width:700px) {
   .session-page .current-slide,.member-display-page .current-slide,.projector-page .current-slide { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
-  .session-page .current-slide .chordpro-preview,.member-display-page .current-slide .chordpro-preview,.projector-page .current-slide .chordpro-preview { display:block; width:100%; min-width:0; max-width:100%; overflow-x:hidden; }
+  .session-page .current-slide .chordpro-preview,.member-display-page .current-slide .chordpro-preview,.projector-page .current-slide .chordpro-preview { display:block; width:100%; min-width:0; max-width:100%; overflow:visible; }
   .session-page .current-slide .chordpro-line,.member-display-page .current-slide .chordpro-line,.projector-page .current-slide .chordpro-line { display:flex; flex-wrap:wrap; align-items:flex-start; width:100%; min-width:0; max-width:100%; white-space:normal; }
-  .session-page .current-slide .chordpro-segment,.member-display-page .current-slide .chordpro-segment,.projector-page .current-slide .chordpro-segment { min-width:0; max-width:100%; white-space:normal; }
-  .session-page .current-slide .chordpro-lyric,.member-display-page .current-slide .chordpro-lyric,.projector-page .current-slide .chordpro-lyric { white-space:pre-wrap; overflow-wrap:anywhere; }
-  .member-display-content .current-slide .chordpro-preview { font-size:min(var(--member-font-size,28px),24px); }
+  .session-page .current-slide .chordpro-segment,.member-display-page .current-slide .chordpro-segment,.projector-page .current-slide .chordpro-segment { flex:0 0 auto; min-width:0; max-width:100%; white-space:normal; }
+  .session-page .current-slide .chordpro-lyric,.member-display-page .current-slide .chordpro-lyric,.projector-page .current-slide .chordpro-lyric { min-width:0; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .session-page .current-slide .chordpro-preview { font-size:clamp(13px,3.7vw,17px); }
+  .member-display-content .current-slide .chordpro-preview { font-size:min(var(--member-font-size,28px),22px); }
+  .projector-content .current-slide .chordpro-preview { font-size:clamp(14px,4vw,21px); }
 }

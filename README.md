@@ -218,4 +218,4 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 
 - [x] Phase 126 session startup responsiveness: live-session pages avoid a duplicate first Realtime refresh, keep loaded lyrics visible during later refreshes, and hydrate names and images in the background so optional profile data cannot block the session.
 
-- [x] Phase 127 mobile live-slide alignment: host, member, and projector wrap each chord/lyric segment together within the phone-width card, with mobile font sizing to keep complete lyric lines readable without horizontal scrolling.
+- [x] Phase 127 mobile live-slide alignment: host, member, and projector wrap each chord/lyric segment together, preserve lyric spacing, and cap phone font sizes so long lines stay readable without horizontal clipping on Android or iOS.

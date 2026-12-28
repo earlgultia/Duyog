@@ -159,6 +159,7 @@ export function SongDetailPage() {
   const [error, setError] = useState('')
   const [showChords, setShowChords] = useState(true)
   const [deleting, setDeleting] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [canEdit, setCanEdit] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
@@ -201,6 +202,28 @@ export function SongDetailPage() {
     else setIsFavorite(!isFavorite)
   }
 
+  async function duplicateSong() {
+    if (!supabase || !song || duplicating) return
+    setDuplicating(true); setError('')
+    const { data: newSongId, error: duplicateError } = await supabase.rpc('save_song_with_sections', {
+      p_song_id: null,
+      p_title: `${song.title} (copy)`,
+      p_artist: song.artist,
+      p_composer: song.composer,
+      p_original_key: song.original_key,
+      p_bpm: song.bpm,
+      p_time_signature: song.time_signature,
+      p_genre: song.genre,
+      p_description: song.description,
+      p_copyright_info: song.copyright_info,
+      p_sections: sections.map(({ name, chordpro }) => ({ name, chordpro })),
+      p_organization_id: null,
+    })
+    setDuplicating(false)
+    if (duplicateError || !newSongId) { setError(duplicateError?.message ?? 'Could not duplicate this song.'); return }
+    navigate(`/songs/${newSongId}`)
+  }
+
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
   if (!song) return <main className="song-page"><SongTopbar>{null}</SongTopbar><div className="song-content"><SongError message={error || 'Song could not be found.'} retry={() => void load()} /><ButtonLink to="/songs" variant="secondary">Back to song library</ButtonLink></div></main>
   const isOwner = song.owner_id === user?.id
@@ -215,6 +238,7 @@ export function SongDetailPage() {
         </div>
         <div className="detail-actions">
           <button className={`button button-secondary favorite-button ${isFavorite ? 'is-favorite' : ''}`} onClick={() => void toggleFavorite()} disabled={favoritePending}><Star size={14} fill={isFavorite ? 'currentColor' : 'none'} /> {isFavorite ? 'Saved' : 'Favorite'}</button>
+          <button className="button button-secondary" onClick={() => void duplicateSong()} disabled={duplicating}>{duplicating ? <LoaderCircle className="spin" size={14} /> : <Copy size={14} />} {duplicating ? 'Copying…' : 'Duplicate'}</button>
           <button className="button button-secondary" onClick={() => setShowChords(!showChords)}>{showChords ? 'Hide chords' : 'Show chords'}</button>
           {isOwner && <button className="button button-ghost danger-text" onClick={() => void deleteSong()} disabled={deleting}>{deleting ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Remove</button>}
         </div>

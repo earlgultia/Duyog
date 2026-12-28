@@ -22,8 +22,13 @@ These SQL files are ordered. Apply them once to a new Supabase project using **S
 16. Open `migrations/202612270016_room_invitation_expiry_default.sql`, paste it into a sixteenth new query, and run it. This adds a room-level default expiry for new QR invitations.
 17. Open `migrations/202612270017_rejoin_live_session.sql`, paste it into a seventeenth new query, and run it. This records why a participant left and permits active room members to rejoin if they left voluntarily.
 18. Open `migrations/202612270018_profile_images.sql`, paste it into an eighteenth new query, and run it. This creates the public profile image bucket and limits uploads, replacements, and deletes to each user’s own folder. It accepts common formats including iPhone HEIC/HEIF photos.
-19. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
-20. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
+19. Open `migrations/202612270019_organization_logos.sql`, paste it into a nineteenth new query, and run it. This creates public logo URLs while restricting uploads, replacements, and deletes to organization managers. It accepts common image formats including iPhone HEIC/HEIF photos.
+20. Open `migrations/202612270020_session_member_join_broadcast.sql`, paste it into a twentieth new query, and run it. This broadcasts participant joins and rejoins so the live session participant list refreshes immediately.
+21. Open `migrations/202612270021_restore_session_participant.sql`, paste it into a twenty-first new query, and run it. This lets authorized room managers restore active room members they removed from a live session.
+22. Open `migrations/202612270022_pending_room_requester_profiles.sql`, paste it into a twenty-second new query, and run it. This lets room managers see a pending requester’s display name and instrument role when reviewing access.
+23. Open `migrations/202612270023_pending_request_room_visibility.sql`, paste it into a twenty-third new query, and run it. This lets requesters see the room name and pending or declined status in their Rooms list.
+24. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
+25. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
 
 Run the files in numeric order. The migration files are also suitable for later Supabase CLI use. Do not paste multiple files into a single query before the preceding file has succeeded.
 

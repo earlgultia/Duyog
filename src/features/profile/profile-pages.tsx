@@ -114,8 +114,8 @@ export function ProfilePage() {
   </div></main>
 }
 
-type ActivityItem = { id: string; title: string; detail: string; date: string; to: string; kind: 'song' | 'room' }
-type UpcomingService = { id: string; name: string; service_date: string }
+type ActivityItem = { id: string; title: string; detail: string; date: string; to: string; kind: 'song' | 'room' | 'session' }
+type UpcomingService = { id: string; name: string; service_date: string; owner_id: string; organization_id: string | null; hostName?: string | null; organizationName?: string | null }
 type WorkspaceStats = { songs: number; rooms: number; upcoming: UpcomingService[]; recent: ActivityItem[] }
 
 export function DashboardPage() {
@@ -134,12 +134,14 @@ export function DashboardPage() {
     async function load() {
       if (!supabase || !user) { setError('Connect Supabase and sign in to load your workspace.'); setLoading(false); return }
       const today = new Date().toISOString().slice(0, 10)
+      const recentSessionMemberships = supabase.from('room_session_members').select('session_id,role').eq('user_id', user.id).order('joined_at', { ascending: false }).limit(6)
+      const activeRoomMemberships = supabase.from('room_memberships').select('room_id').eq('user_id', user.id).eq('status', 'active')
       const [profileResult, songsCount, roomsCount, upcomingRooms, recentSongs, recentRooms] = await Promise.all([
         supabase.from('profiles').select('display_name,full_name,avatar_url').eq('id', user.id).maybeSingle(),
-        supabase.from('songs').select('id', { count: 'exact', head: true }).eq('owner_id', user.id).is('deleted_at', null),
+        supabase.from('songs').select('id', { count: 'exact', head: true }).is('deleted_at', null),
         supabase.from('rooms').select('id', { count: 'exact', head: true }).eq('owner_id', user.id).is('archived_at', null),
-        supabase.from('rooms').select('id,name,service_date').eq('owner_id', user.id).is('archived_at', null).gte('service_date', today).order('service_date').limit(5),
-        supabase.from('songs').select('id,title,artist,updated_at').eq('owner_id', user.id).is('deleted_at', null).order('updated_at', { ascending: false }).limit(4),
+        supabase.from('rooms').select('id,name,service_date,owner_id,organization_id').eq('owner_id', user.id).is('archived_at', null).gte('service_date', today).order('service_date').limit(5),
+        supabase.from('songs').select('id,title,artist,updated_at').is('deleted_at', null).order('updated_at', { ascending: false }).limit(4),
         supabase.from('rooms').select('id,name,updated_at,service_date').eq('owner_id', user.id).is('archived_at', null).order('updated_at', { ascending: false }).limit(4),
       ])
       if (!alive) return
@@ -153,6 +155,50 @@ export function DashboardPage() {
       setAvatarUrl(profileResult.data?.avatar_url ?? '')
       setStats({ songs: songsCount.count ?? 0, rooms: roomsCount.count ?? 0, upcoming: (upcomingRooms.data ?? []).filter((room) => room.service_date !== null), recent })
       setLoading(false)
+
+      void (async () => {
+        const { data: memberships, error: membershipError } = await activeRoomMemberships
+        if (!alive) return
+        let memberRooms: typeof upcomingRooms.data = []
+        const ownedIds = new Set((upcomingRooms.data ?? []).map((room) => room.id))
+        const roomIds = membershipError ? [] : [...new Set((memberships ?? []).map((membership) => membership.room_id))].filter((roomId) => !ownedIds.has(roomId))
+        if (roomIds.length) {
+          const result = await supabase.from('rooms').select('id,name,service_date,owner_id,organization_id').in('id', roomIds).is('archived_at', null).gte('service_date', today).order('service_date').limit(10)
+          if (!result.error) memberRooms = result.data
+        }
+        if (!alive) return
+        const allUpcoming = [...new Map([...(upcomingRooms.data ?? []), ...(memberRooms ?? [])].filter((room) => room.service_date !== null).map((room) => [room.id, room])).values()].sort((a, b) => (a.service_date ?? '').localeCompare(b.service_date ?? '')).slice(0, 10)
+        const hostIds = [...new Set(allUpcoming.map((room) => room.owner_id))]
+        const organizationIds = [...new Set(allUpcoming.flatMap((room) => room.organization_id ? [room.organization_id] : []))]
+        const [hostProfiles, organizations] = await Promise.all([
+          hostIds.length ? supabase.from('profiles').select('id,display_name,full_name').in('id', hostIds) : Promise.resolve({ data: [], error: null }),
+          organizationIds.length ? supabase.from('organizations').select('id,name').in('id', organizationIds) : Promise.resolve({ data: [], error: null }),
+        ])
+        if (!alive) return
+        const hostNames = new Map((hostProfiles.data ?? []).map((profile) => [profile.id, profile.display_name || profile.full_name || 'Room host']))
+        const organizationNames = new Map((organizations.data ?? []).map((organization) => [organization.id, organization.name]))
+        const enrichedUpcoming = allUpcoming.map((room) => ({ ...room, hostName: hostNames.get(room.owner_id) ?? 'Room host', organizationName: room.organization_id ? organizationNames.get(room.organization_id) ?? 'Organization room' : null }))
+        setStats((current) => ({ ...current, upcoming: enrichedUpcoming }))
+      })()
+
+      void (async () => {
+        const { data: memberships, error: membershipError } = await recentSessionMemberships
+        if (!alive || membershipError || !memberships?.length) return
+        const sessionIds = memberships.map((membership) => membership.session_id)
+        const { data: sessionRows, error: sessionError } = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at').in('id', sessionIds).order('started_at', { ascending: false }).limit(6)
+        if (!alive || sessionError || !sessionRows?.length) return
+        const roomIds = [...new Set(sessionRows.map((session) => session.room_id))]
+        const { data: sessionRooms, error: roomError } = await supabase.from('rooms').select('id,name').in('id', roomIds)
+        if (!alive || roomError) return
+        const roomNames = new Map((sessionRooms ?? []).map((room) => [room.id, room.name]))
+        const roles = new Map(memberships.map((membership) => [membership.session_id, membership.role]))
+        const sessionActivity: ActivityItem[] = sessionRows.map((session) => {
+          const host = session.host_id === user.id || roles.get(session.id) === 'host'
+          const status = session.status === 'ended' ? 'Completed session' : session.status === 'paused' ? 'Paused session' : 'Live session'
+          return { id: `session-${session.id}`, title: session.title || 'Worship session', detail: `${roomNames.get(session.room_id) ?? 'Worship room'} · ${status}`, date: session.started_at, to: session.status === 'ended' ? `/rooms/${session.room_id}` : `/sessions/${session.id}/${host ? 'host' : 'display'}`, kind: 'session' }
+        })
+        setStats((current) => ({ ...current, recent: [...current.recent, ...sessionActivity].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) }))
+      })()
     }
     void load()
     return () => { alive = false }
@@ -172,7 +218,7 @@ export function DashboardPage() {
   return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" /><span><b>DUYOG</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
     <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
     <section className="dashboard-stats" aria-label="Workspace statistics"><article><span>SONGS</span><b>{loading ? '—' : stats.songs}</b><small>Your song library</small></article><article><span>ROOMS</span><b>{loading ? '—' : stats.rooms}</b><small>Teams you host</small></article><article><span>UPCOMING SERVICES</span><b>{loading ? '—' : stats.upcoming.length}</b><small>Planned worship dates</small></article></section>
-    {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><b>{service.name}</b><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
+    {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{service.organizationName || 'Worship team'} · Host: {service.hostName || 'Room host'} · Scheduled</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
     <section className="dashboard-recent"><header><div><p className="eyebrow">YOUR RECENT WORK</p><h2>Recently updated</h2></div><ButtonLink to="/songs" variant="ghost">Open library <ArrowUpRight size={14} /></ButtonLink></header>{loading ? <div className="song-loading"><LoaderCircle className="spin" size={17} /> Loading workspace…</div> : stats.recent.length ? <ul>{stats.recent.map((item) => <li key={item.id}><span className="recent-kind">{item.kind === 'song' ? <Music2 size={16} /> : <Radio size={16} />}</span><Link to={item.to}><b>{item.title}</b><small>{item.detail}</small></Link><time dateTime={item.date}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(item.date))}</time><ArrowUpRight size={14} /></li>)}</ul> : <div className="dashboard-empty"><Music2 size={18} /><span>Your songs and rooms will show here.</span><ButtonLink to="/songs/create" variant="secondary">Create your first song</ButtonLink></div>}</section>
     <footer className="dashboard-footer"><Link to="/profile">Edit profile</Link><Link to="/settings">Personal settings</Link><span>DUYOG · Duyog sa Pagdayeg</span></footer></div>{confirmLogout && <div className="logout-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loggingOut) setConfirmLogout(false) }}><section className="logout-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-dialog-title" aria-describedby="logout-dialog-description" onKeyDown={(event) => { if (event.key === 'Escape' && !loggingOut) setConfirmLogout(false) }}><span className="logout-dialog-icon"><LogOut size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> SIGN OUT</p><h2 id="logout-dialog-title">Are you sure you want to logout?</h2><p id="logout-dialog-description">You’ll need to sign in again to return to your worship workspace.</p>{logoutError && <div className="song-error" role="alert">{logoutError}</div>}<div className="logout-dialog-actions"><button className="button button-secondary" autoFocus disabled={loggingOut} onClick={() => setConfirmLogout(false)}>No</button><button className="button button-primary" disabled={loggingOut} onClick={() => void confirmSignOut()}>{loggingOut ? <LoaderCircle className="spin" size={15} /> : null} Yes, log out</button></div></section></div>}</main>
 }

@@ -7,12 +7,12 @@ import { ButtonLink } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
 
-type RoomSummary = { id: string; owner_id?: string; name: string; description: string | null; visibility: string; require_approval: boolean; service_date?: string | null; archived_at?: string | null; updated_at: string }
+type RoomSummary = { id: string; owner_id?: string; name: string; description: string | null; visibility: string; require_approval: boolean; service_date?: string | null; archived_at?: string | null; updated_at: string; membershipStatus?: string | null }
 type SongChoice = { id: string; title: string; artist: string | null; original_key: string | null; bpm: number | null; genre: string | null; composer: string | null; time_signature: string | null; description: string | null; copyright_info: string | null }
 type SongSnapshot = SongChoice & { sections: Array<{ name: string; position: number; chordpro: string }> }
 type PlaylistItem = { source_song_id: string | null; snapshot: SongSnapshot }
 type CoHostPermissions = { manage_playlist: boolean; manage_invitations: boolean; manage_members: boolean; control_session: boolean; end_session: boolean }
-type RoomMember = { id: string; user_id: string; role: string; status: string; created_at: string; co_host_permissions: CoHostPermissions }
+type RoomMember = { id: string; user_id: string; role: string; status: string; created_at: string; co_host_permissions: CoHostPermissions; display_name?: string | null; full_name?: string | null; instrument_role?: string | null }
 const defaultCoHostPermissions: CoHostPermissions = { manage_playlist: true, manage_invitations: true, manage_members: false, control_session: true, end_session: false }
 
 function RoomTopbar({ children }: { children?: ReactNode }) {
@@ -22,19 +22,35 @@ function RoomTopbar({ children }: { children?: ReactNode }) {
 function RoomError({ message }: { message: string }) { return <div className="song-error" role="alert">{message}</div> }
 
 export function RoomListPage() {
+  const { user } = useAuth()
   const [rooms, setRooms] = useState<RoomSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const load = useCallback(async () => {
+  const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to load rooms.'); setLoading(false); return }
-    setLoading(true); setError('')
+    if (showLoading) setLoading(true)
+    setError('')
     const { data, error: fetchError } = await supabase.from('rooms').select('id,name,description,visibility,require_approval,service_date,updated_at').is('archived_at', null).order('updated_at', { ascending: false })
-    if (fetchError) setError(fetchError.message)
-    else setRooms(data ?? [])
+    const { data: memberships, error: membershipError } = user
+      ? await supabase.from('room_memberships').select('room_id,status').eq('user_id', user.id)
+      : { data: [], error: null }
+    if (fetchError || membershipError) setError(fetchError?.message ?? membershipError?.message ?? 'Rooms could not be loaded.')
+    else {
+      const statusByRoom = new Map((memberships ?? []).map((membership) => [membership.room_id, membership.status]))
+      setRooms((data ?? []).map((room) => ({ ...room, membershipStatus: statusByRoom.get(room.id) ?? null })))
+    }
     setLoading(false)
-  }, [])
+  }, [user])
   useEffect(() => { void load() }, [load])
-  return <main className="song-page"><RoomTopbar><ButtonLink to="/rooms/create"><Plus size={15} /> New room</ButtonLink></RoomTopbar><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP TEAMS</p><h1>Rooms</h1><p className="song-subtitle">Set up a reusable space for your people and playlists.</p></div><ButtonLink to="/rooms/create" size="lg"><CirclePlus size={17} /> Create a room</ButtonLink></div>{error && <RoomError message={error} />}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading rooms…</div> : rooms.length ? <div className="room-grid">{rooms.map((room, index) => <Link className="room-card" to={`/rooms/${room.id}`} key={room.id}><div className="room-card-top"><span className="room-card-index">ROOM / {String(index + 1).padStart(2, '0')}</span><span className="room-private"><LockKeyhole size={12} /> {room.visibility}</span></div><h2>{room.name}</h2><p>{room.description || 'A space for your worship team.'}</p><div className="room-card-bottom"><span>{room.require_approval ? 'Approval required' : 'Members may join'}</span><ArrowUpRight size={16} /></div></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><UsersRound size={21} /></span><h2>Your first room is waiting.</h2><p>Create a room to organize a team and prepare a worship set.</p><ButtonLink to="/rooms/create"><Plus size={15} /> Create a room</ButtonLink></div>}</div></main>
+  const pendingRooms = rooms.filter((room) => room.membershipStatus === 'pending' || room.membershipStatus === 'revoked')
+  const hasPendingRequests = pendingRooms.some((room) => room.membershipStatus === 'pending')
+  useEffect(() => {
+    if (!hasPendingRequests) return
+    const timer = window.setInterval(() => { void load(false) }, 3000)
+    return () => window.clearInterval(timer)
+  }, [hasPendingRequests, load])
+  const activeRooms = rooms.filter((room) => room.membershipStatus !== 'pending' && room.membershipStatus !== 'revoked')
+  return <main className="song-page"><RoomTopbar><ButtonLink to="/rooms/create"><Plus size={15} /> New room</ButtonLink></RoomTopbar><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP TEAMS</p><h1>Rooms</h1><p className="song-subtitle">Set up a reusable space for your people and playlists.</p></div><ButtonLink to="/rooms/create" size="lg"><CirclePlus size={17} /> Create a room</ButtonLink></div>{error && <RoomError message={error} />}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading rooms…</div> : <>{activeRooms.length > 0 && <div className="room-grid">{activeRooms.map((room, index) => <Link className="room-card" to={`/rooms/${room.id}`} key={room.id}><div className="room-card-top"><span className="room-card-index">ROOM / {String(index + 1).padStart(2, '0')}</span><span className="room-private"><LockKeyhole size={12} /> {room.visibility}</span></div><h2>{room.name}</h2><p>{room.description || 'A space for your worship team.'}</p><div className="room-card-bottom"><span>{room.require_approval ? 'Approval required' : 'Members may join'}</span><ArrowUpRight size={16} /></div></Link>)}</div>}{pendingRooms.length > 0 && <section className="pending-requests-panel room-pending-requests"><header><span>ROOM ACCESS REQUESTS</span><b>{pendingRooms.length}</b></header>{pendingRooms.map((room) => { const isPending = room.membershipStatus === 'pending'; return <article key={room.id}><div><b>{room.name}</b><small>{isPending ? 'Your request is waiting for host approval.' : 'The host declined your request.'}</small></div><span className={`member-status ${isPending ? 'status-pending' : ''}`}>{isPending ? 'Pending' : 'Declined'}</span></article> })}</section>}{!activeRooms.length && !pendingRooms.length && <div className="song-empty"><span className="empty-icon"><UsersRound size={21} /></span><h2>Your first room is waiting.</h2><p>Create a room to organize a team and prepare a worship set.</p><ButtonLink to="/rooms/create"><Plus size={15} /> Create a room</ButtonLink></div>}</>}</div></main>
 }
 
 export function ArchivedRoomsPage() {
@@ -423,7 +439,8 @@ export function RoomInvitePage() {
 
 export function JoinRoomInvitationPage() {
   const { token = '' } = useParams()
-  const [status, setStatus] = useState<'loading' | 'active' | 'pending' | 'error'>('loading')
+  const { user } = useAuth()
+  const [status, setStatus] = useState<'loading' | 'active' | 'pending' | 'declined' | 'error'>('loading')
   const [roomId, setRoomId] = useState('')
   const [roomName, setRoomName] = useState('')
   const [error, setError] = useState('')
@@ -439,8 +456,22 @@ export function JoinRoomInvitationPage() {
     }
     void accept()
   }, [token, attemptedToken])
+  useEffect(() => {
+    if (status !== 'pending' || !roomId || !user?.id || !supabase) return
+    const userId = user.id
+    let alive = true
+    async function checkRequest() {
+      const { data, error: checkError } = await supabase!.from('room_memberships').select('status').eq('room_id', roomId).eq('user_id', userId).maybeSingle()
+      if (!alive || checkError || !data) return
+      if (data.status === 'active') setStatus('active')
+      else if (data.status === 'revoked') setStatus('declined')
+    }
+    void checkRequest()
+    const timer = window.setInterval(() => { void checkRequest() }, 3000)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [roomId, status, user?.id])
 
-  return <main className="song-page"><RoomTopbar /><div className="song-content join-invite-content"><div className="foundation-mark"><UsersRound size={23} /></div><p className="eyebrow"><span className="eyebrow-dot" /> ROOM INVITATION</p>{status === 'loading' ? <><h1>Checking your invitation.</h1><p className="song-subtitle">We’re verifying this link and your signed-in account.</p><div className="song-loading"><LoaderCircle className="spin" size={18} /> Validating invitation…</div></> : status === 'error' ? <><h1>We couldn’t join this room.</h1><p className="song-subtitle">{error}</p><p className="invite-expired-note">This invitation may be invalid, revoked, or expired. Ask the host for a new link.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'pending' ? <><h1>Request sent.</h1><p className="song-subtitle">Your request to join <strong>{roomName}</strong> is waiting for host approval.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : <><h1>You’re in.</h1><p className="song-subtitle">You joined <strong>{roomName}</strong>. Your team’s set is ready when the host starts a session.</p><ButtonLink to={`/rooms/${roomId}`} size="lg">Open room <ArrowUpRight size={15} /></ButtonLink></>}</div></main>
+  return <main className="song-page"><RoomTopbar /><div className="song-content join-invite-content"><div className="foundation-mark"><UsersRound size={23} /></div><p className="eyebrow"><span className="eyebrow-dot" /> ROOM INVITATION</p>{status === 'loading' ? <><h1>Checking your invitation.</h1><p className="song-subtitle">We’re verifying this link and your signed-in account.</p><div className="song-loading"><LoaderCircle className="spin" size={18} /> Validating invitation…</div></> : status === 'error' ? <><h1>We couldn’t join this room.</h1><p className="song-subtitle">{error}</p><p className="invite-expired-note">This invitation may be invalid, revoked, or expired. Ask the host for a new link.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'pending' ? <><h1>Request sent.</h1><p className="song-subtitle">Your request to join <strong>{roomName}</strong> is waiting for host approval. This page will update when the host responds.</p><div className="song-loading"><LoaderCircle className="spin" size={16} /> Checking request status…</div><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'declined' ? <><h1>Request declined.</h1><p className="song-subtitle">The host declined your request to join <strong>{roomName}</strong>. Ask the host if you think this was a mistake.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : <><h1>You’re in.</h1><p className="song-subtitle">You joined <strong>{roomName}</strong>. Your team’s set is ready when the host starts a session.</p><ButtonLink to={`/rooms/${roomId}`} size="lg">Open room <ArrowUpRight size={15} /></ButtonLink></>}</div></main>
 }
 
 export function RoomMembersPage() {
@@ -459,7 +490,16 @@ export function RoomMembersPage() {
       supabase.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at'),
     ])
     if (fetchError || !room) setError(fetchError?.message ?? 'Room was not found.')
-    else { setRoomName(room.name); setRoomOwnerId(room.owner_id); setMembers((data ?? []) as RoomMember[]) }
+    else {
+      const roomMembers = (data ?? []) as RoomMember[]
+      const memberIds = [...new Set(roomMembers.map((member) => member.user_id))]
+      const { data: profiles } = memberIds.length
+        ? await supabase.from('profiles').select('id,display_name,full_name,instrument_role').in('id', memberIds)
+        : { data: [] }
+      setRoomName(room.name)
+      setRoomOwnerId(room.owner_id)
+      setMembers(roomMembers.map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
+    }
     setLoading(false)
   }, [id])
   useEffect(() => { void load() }, [load])
@@ -485,5 +525,5 @@ export function RoomMembersPage() {
     { key: 'end_session', label: 'End session' },
   ]
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading members…</div>
-  return <main className="song-page"><RoomTopbar>{canManageMembers && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite people</ButtonLink>}</RoomTopbar><div className="song-content members-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName}</Link><p className="eyebrow"><span className="eyebrow-dot" /> TEAM ACCESS</p><h1>Room members</h1><p className="song-subtitle">Membership here is separate from organization membership.</p>{error && <RoomError message={error} />}{members.length ? <div className="members-table">{members.map((member) => <div className="member-row member-row-expanded" key={member.id}><span className="member-avatar">{member.role === 'host' ? 'H' : member.role === 'co_host' ? 'C' : 'M'}</span><div className="member-identity"><b>{member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 8)}`}</b><small>{member.user_id}</small></div><span className={`member-status status-${member.status}`}>{member.status}</span>{member.role === 'host' ? <span className="member-role">Host</span> : <>{canAssignCoHosts ? <select className="member-role-select" value={member.role} onChange={(event) => void updateMember(member.id, { role: event.target.value })} aria-label="Member role"><option value="member">Member</option><option value="co_host">Co-host</option></select> : <span className="member-role">{member.role === 'co_host' ? 'Co-host' : 'Member'}</span>}{canManageMembers && (member.status === 'pending' ? <button className="button button-primary member-action" onClick={() => void updateMember(member.id, { status: 'active' })}><Check size={13} /> Approve</button> : <button className="button button-ghost member-remove" onClick={() => void removeMember(member.id)}>Remove</button>)}</>}{member.role === 'co_host' && canAssignCoHosts && <div className="cohost-permissions"><b>Co-host permissions</b><div>{permissionOptions.map(({ key, label }) => <label key={key}><input type="checkbox" checked={member.co_host_permissions?.[key] ?? false} onChange={(event) => void updateMember(member.id, { co_host_permissions: { ...defaultCoHostPermissions, ...member.co_host_permissions, [key]: event.target.checked } })} /><span>{label}</span></label>)}</div></div>}</div>)}</div> : <div className="song-empty"><UsersRound size={22} /><h2>No members yet.</h2><p>Invite your team to request access to this room.</p></div>}<div className="members-note"><LockKeyhole size={15} /><span>Co-host capabilities are checked on the server and can be changed by the room host.</span></div></div></main>
+  return <main className="song-page"><RoomTopbar>{canManageMembers && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite people</ButtonLink>}</RoomTopbar><div className="song-content members-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName}</Link><p className="eyebrow"><span className="eyebrow-dot" /> TEAM ACCESS</p><h1>Room members</h1><p className="song-subtitle">Membership here is separate from organization membership.</p>{error && <RoomError message={error} />}{members.length ? <div className="members-table">{members.map((member) => <div className="member-row member-row-expanded" key={member.id}><span className="member-avatar">{member.role === 'host' ? 'H' : member.role === 'co_host' ? 'C' : 'M'}</span><div className="member-identity"><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 8)}`)}</b><small>{member.instrument_role || `Account ${member.user_id.slice(0, 8)}`}</small></div><span className={`member-status status-${member.status}`}>{member.status}</span>{member.role === 'host' ? <span className="member-role">Host</span> : <>{canAssignCoHosts ? <select className="member-role-select" value={member.role} onChange={(event) => void updateMember(member.id, { role: event.target.value })} aria-label="Member role"><option value="member">Member</option><option value="co_host">Co-host</option></select> : <span className="member-role">{member.role === 'co_host' ? 'Co-host' : 'Member'}</span>}{canManageMembers && (member.status === 'pending' ? <button className="button button-primary member-action" onClick={() => void updateMember(member.id, { status: 'active' })}><Check size={13} /> Approve</button> : <button className="button button-ghost member-remove" onClick={() => void removeMember(member.id)}>Remove</button>)}</>}{member.role === 'co_host' && canAssignCoHosts && <div className="cohost-permissions"><b>Co-host permissions</b><div>{permissionOptions.map(({ key, label }) => <label key={key}><input type="checkbox" checked={member.co_host_permissions?.[key] ?? false} onChange={(event) => void updateMember(member.id, { co_host_permissions: { ...defaultCoHostPermissions, ...member.co_host_permissions, [key]: event.target.checked } })} /><span>{label}</span></label>)}</div></div>}</div>)}</div> : <div className="song-empty"><UsersRound size={22} /><h2>No members yet.</h2><p>Invite your team to request access to this room.</p></div>}<div className="members-note"><LockKeyhole size={15} /><span>Co-host capabilities are checked on the server and can be changed by the room host.</span></div></div></main>
 }

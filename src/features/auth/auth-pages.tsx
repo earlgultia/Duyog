@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Eye, EyeOff, LoaderCircle } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, BadgeCheck, Eye, EyeOff, LoaderCircle } from 'lucide-react'
 import { z } from 'zod'
 import { ButtonLink } from '../../components/ui/button'
 import { AppShell } from '../../components/shared/app-shell'
@@ -152,8 +152,52 @@ export function ResetPasswordPage() {
 export function VerifyEmailPage() {
   const { user, loading } = useAuth()
   const [searchParams] = useSearchParams()
-  const next = getNextPath(searchParams)
-  const confirmed = Boolean(user || searchParams.has('code') || searchParams.has('token_hash'))
-  return <AuthFrame eyebrow="EMAIL CONFIRMATION"><div className="auth-back"><ArrowLeft size={15} /> DUYOG ACCOUNT</div><AuthHeading eyebrow={loading ? 'CHECKING LINK' : confirmed ? 'EMAIL VERIFIED' : 'CHECK YOUR INBOX'} title={loading ? 'One moment.' : confirmed ? 'You’re all set.' : 'Verify your email.'}>{loading ? 'We’re checking your confirmation link.' : confirmed ? 'Your email address is confirmed. Sign in to continue to your Duyog workspace.' : 'Open the confirmation link we sent after registration, then return to sign in.'}</AuthHeading><ButtonLink to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} size="lg">Continue to sign in <ArrowUpRight size={16} /></ButtonLink></AuthFrame>
+  const [status, setStatus] = useState<'checking' | 'success' | 'error' | 'instruction'>('checking')
+  const [error, setError] = useState('')
+  const completedCallback = useRef('')
+  const currentUser = useRef(user)
+  currentUser.current = user
+  useEffect(() => {
+    let alive = true
+    const tokenHash = searchParams.get('token_hash')
+    const otpType = searchParams.get('type')
+    const code = searchParams.get('code')
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    const accessToken = hashParams.get('access_token')
+    const callbackKey = tokenHash || code || accessToken || ''
+    const isOtpType = otpType === 'signup' || otpType === 'email'
+
+    if (!callbackKey) {
+      setStatus('instruction')
+      return () => { alive = false }
+    }
+    if (!tokenHash && loading) return () => { alive = false }
+    if (completedCallback.current === callbackKey) return () => { alive = false }
+    completedCallback.current = callbackKey
+
+    async function finishConfirmation() {
+      if (!supabase) { setError('Email confirmation is unavailable until Supabase is configured.'); setStatus('error'); return }
+      if (tokenHash) {
+        if (!isOtpType) { setError('This confirmation link has an unsupported type. Request a new email and try again.'); setStatus('error'); return }
+        const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType as 'signup' | 'email' })
+        if (verifyError) { if (alive) { setError(verifyError.message); setStatus('error') }; return }
+      } else if (!currentUser.current) {
+        if (alive) { setError('This confirmation link is invalid or has expired. Request a new confirmation email and try again.'); setStatus('error') }
+        return
+      }
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+      if (alive) setStatus('success')
+    }
+
+    void finishConfirmation()
+    return () => { alive = false }
+  }, [loading, searchParams])
+  const confetti = Array.from({ length: 32 }, (_, index) => {
+    const angle = ((index * 137.5) % 360) * Math.PI / 180
+    const distance = 86 + (index % 5) * 16
+    return <i className="signup-confetti-bit" key={index} style={{ '--x': `${Math.cos(angle) * distance}px`, '--y': `${Math.sin(angle) * distance}px`, '--spin': `${180 + (index % 4) * 90}deg`, '--delay': `${index % 7 * 18}ms` } as CSSProperties} />
+  })
+  const success = status === 'success'
+  return <AuthFrame eyebrow="EMAIL CONFIRMATION"><section className="login-card signup-confirmation-card">{success && <div className="signup-confetti" aria-hidden="true">{confetti}</div>}<Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><div className={`signup-confirmation-mark ${success ? 'confirmation-success' : ''}`}>{status === 'checking' ? <LoaderCircle className="spin" size={25} /> : <BadgeCheck size={27} />}</div><AuthHeading eyebrow={status === 'checking' ? 'CHECKING YOUR EMAIL' : success ? 'EMAIL CONFIRMED' : status === 'error' ? 'CONFIRMATION ISSUE' : 'EMAIL CONFIRMATION'} title={status === 'checking' ? 'One moment.' : success ? 'Thank you for signing up to Duyog!' : status === 'error' ? 'We couldn’t confirm your email.' : 'Check your email to confirm.'}>{status === 'checking' ? 'We’re verifying your confirmation link.' : success ? 'Your email is confirmed. You may now close this page and log in to your Duyog app.' : status === 'error' ? error : 'Open the confirmation link sent to your Gmail account to finish signing up.'}</AuthHeading>{success ? <ButtonLink className="signup-confirmation-login" to="/login" size="lg">Go to login <ArrowUpRight size={16} /></ButtonLink> : status === 'error' ? <ButtonLink to="/login" variant="secondary">Back to login</ButtonLink> : status === 'instruction' ? <ButtonLink to="/login" variant="secondary">Back to login</ButtonLink> : <div className="song-loading"><LoaderCircle className="spin" size={16} /> Confirming account…</div>}</section></AuthFrame>
 }
 

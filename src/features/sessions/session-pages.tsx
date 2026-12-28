@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CalendarClock, CirclePause, CirclePlay, LoaderCircle, Maximize2, Music2, Radio, Settings, Square, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../../components/ui/button'
@@ -45,7 +45,7 @@ export function SessionHistoryPage() {
     void load()
     return () => { alive = false }
   }, [user])
-  return <main className="song-page"><SessionTopbar roomName="Sessions" roomId="" /><div className="song-content session-history-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM ACTIVITY</p><h1>Sessions.</h1><p className="song-subtitle">Return to a live presentation or review your recent worship sessions.</p>{error && <p className="song-error" role="alert">{error}</p>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading sessions…</div> : sessions.length ? <div className="session-history-list">{sessions.map((session) => { const destination = session.status === 'ended' ? `/rooms/${session.roomId}` : `/sessions/${session.id}/${session.hostId === user?.id || session.role === 'host' ? 'host' : 'display'}`; return <article key={session.id}><span className={`session-status status-${session.status}`}>{session.status === 'ended' ? 'ENDED' : session.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><div className="session-history-copy"><b>{session.title}</b><span>{session.roomName}</span><small><CalendarClock size={12} /> {new Date(session.startedAt).toLocaleString()}</small></div><Link className="button button-secondary" to={destination}>{session.status === 'ended' ? 'Open room' : 'Rejoin session'} <ArrowRight size={14} /></Link></article> })}</div> : <div className="song-empty"><span className="empty-icon"><Radio size={20} /></span><h2>No sessions yet.</h2><p>Sessions you host or join will appear here.</p><ButtonLink to="/rooms" variant="secondary">Browse your rooms <ArrowRight size={14} /></ButtonLink></div>}</div></main>
+  return <main className="song-page"><SessionTopbar roomName="Sessions" roomId="" /><div className="song-content session-history-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM ACTIVITY</p><h1>Sessions.</h1><p className="song-subtitle">Return to a live presentation or review your recent worship sessions.</p>{error && <p className="song-error" role="alert">{error}</p>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading sessionsâ€¦</div> : sessions.length ? <div className="session-history-list">{sessions.map((session) => { const destination = session.status === 'ended' ? `/rooms/${session.roomId}` : `/sessions/${session.id}/${session.hostId === user?.id || session.role === 'host' ? 'host' : 'display'}`; return <article key={session.id}><span className={`session-status status-${session.status}`}>{session.status === 'ended' ? 'ENDED' : session.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><div className="session-history-copy"><b>{session.title}</b><span>{session.roomName}</span><small><CalendarClock size={12} /> {new Date(session.startedAt).toLocaleString()}</small></div><Link className="button button-secondary" to={destination}>{session.status === 'ended' ? 'Open room' : 'Rejoin session'} <ArrowRight size={14} /></Link></article> })}</div> : <div className="song-empty"><span className="empty-icon"><Radio size={20} /></span><h2>No sessions yet.</h2><p>Sessions you host or join will appear here.</p><ButtonLink to="/rooms" variant="secondary">Browse your rooms <ArrowRight size={14} /></ButtonLink></div>}</div></main>
 }
 
 export function SessionInvitationPage() {
@@ -64,7 +64,7 @@ export function SessionInvitationPage() {
     void resolveRoom()
     return () => { alive = false }
   }, [id, navigate])
-  return <main className="song-page"><SessionTopbar roomName="Session invitation" roomId="" /><div className="song-content session-history-content">{error ? <><p className="song-error" role="alert">{error}</p><ButtonLink to="/sessions" variant="secondary">Back to sessions</ButtonLink></> : <div className="song-loading"><LoaderCircle className="spin" size={18} /> Opening room invitation settings…</div>}</div></main>
+  return <main className="song-page"><SessionTopbar roomName="Session invitation" roomId="" /><div className="song-content session-history-content">{error ? <><p className="song-error" role="alert">{error}</p><ButtonLink to="/sessions" variant="secondary">Back to sessions</ButtonLink></> : <div className="song-loading"><LoaderCircle className="spin" size={18} /> Opening room invitation settingsâ€¦</div>}</div></main>
 }
 
 function SessionTopbar({ roomName, roomId }: { roomName: string; roomId: string }) {
@@ -75,10 +75,13 @@ function useSessionBundle(sessionId: string) {
   const [bundle, setBundle] = useState<SessionBundle | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const requestSequence = useRef(0)
   const load = useCallback(async (showSpinner = true) => {
+    const requestId = ++requestSequence.current
     if (!supabase) { setError('Connect Supabase to open this live session.'); setLoading(false); return }
     if (showSpinner) setLoading(true)
     const { data: session, error: sessionError } = await supabase.from('room_sessions').select('id,room_id,host_id,title,status').eq('id', sessionId).single()
+    if (requestId !== requestSequence.current) return
     if (sessionError || !session) { setError(sessionError?.message ?? 'Session could not be found.'); setLoading(false); return }
     const [{ data: room, error: roomError }, { data: songs, error: songsError }, { data: state, error: stateError }, { data: members, error: membersError }, { data: roomMembers, error: roomMembersError }] = await Promise.all([
       supabase.from('rooms').select('name,owner_id').eq('id', session.room_id).single(),
@@ -87,34 +90,48 @@ function useSessionBundle(sessionId: string) {
       supabase.from('room_session_members').select('user_id,role,left_at,departure_reason').eq('session_id', sessionId),
       supabase.from('room_memberships').select('id,user_id,role,status,co_host_permissions').eq('room_id', session.room_id),
     ])
+    if (requestId !== requestSequence.current) return
     if (roomError || songsError || stateError || membersError || roomMembersError || !room || !state) setError(roomError?.message ?? songsError?.message ?? stateError?.message ?? membersError?.message ?? roomMembersError?.message ?? 'Session state could not be loaded.')
     else {
-      const ids = [...new Set([...(members ?? []).map((member) => member.user_id), ...(roomMembers ?? []).filter((member) => member.status === 'active').map((member) => member.user_id)])]
+      const ids = [...new Set([...(members ?? []).map((member) => member.user_id), ...(roomMembers ?? []).filter((member) => member.status === 'active' || member.status === 'pending').map((member) => member.user_id)])]
       const { data: profiles } = ids.length ? await supabase.from('profiles').select('id,display_name,instrument_role').in('id', ids) : { data: [] }
+      if (requestId !== requestSequence.current) return
       const withProfile = (member: { user_id: string }) => profiles?.find((profile) => profile.id === member.user_id)
       setError('')
-      setBundle({ session, roomName: room.name, roomOwnerId: room.owner_id, songs: songs ?? [], state,
+      setBundle((current) => current && current.session.id === session.id && state.revision < current.state.revision ? current : {
+        session, roomName: room.name, roomOwnerId: room.owner_id, songs: songs ?? [], state,
         members: (members ?? []).map((member) => ({ ...member, ...withProfile(member) })),
-        roomMembers: (roomMembers ?? []).map((member) => ({ ...member, ...(member.status === 'active' ? withProfile(member) : {}) })) })
+        roomMembers: (roomMembers ?? []).map((member) => ({ ...member, ...(member.status === 'active' || member.status === 'pending' ? withProfile(member) : {}) })),
+      })
     }
     setLoading(false)
   }, [sessionId])
   useEffect(() => { void load() }, [load])
+  const refreshPresentation = useCallback(async () => {
+    if (!supabase) return
+    const { data: state, error: stateError } = await supabase.from('presentation_states').select('session_id,current_room_song_id,current_song_position,current_section_position,status,revision,updated_at').eq('session_id', sessionId).single()
+    if (stateError || !state) return
+    setBundle((current) => {
+      if (!current || current.session.id !== sessionId || state.revision <= current.state.revision) return current
+      return { ...current, state, session: { ...current.session, status: state.status } }
+    })
+  }, [sessionId])
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting')
   useEffect(() => {
     const client = supabase
     if (!client || !sessionId) return
     const channel = client.channel(`session:${sessionId}`, { config: { private: true } })
-      .on('broadcast', { event: 'presentation.changed' }, () => { void load(false) })
+      .on('broadcast', { event: 'presentation.changed' }, () => { void refreshPresentation() })
       .on('broadcast', { event: 'session.member_left' }, () => { void load(false) })
+      .on('broadcast', { event: 'session.member_joined' }, () => { void load(false) })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') { setConnection('connected'); void load(false) }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setConnection('reconnecting')
         else setConnection('connecting')
       })
     return () => { void client.removeChannel(channel) }
-  }, [load, sessionId])
-  return { bundle, loading, error, connection, reload: () => load() }
+  }, [load, refreshPresentation, sessionId])
+  return { bundle, loading, error, connection, reload: () => load(), refresh: () => load(false) }
 }
 
 function activeSong(bundle: SessionBundle) {
@@ -185,6 +202,7 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
   const { user } = useAuth()
   const requests = bundle.roomMembers.filter((member) => member.status === 'pending')
   const participants = bundle.members.filter((member) => !member.left_at && member.role !== 'host')
+  const removedParticipants = bundle.members.filter((member) => member.left_at && member.departure_reason === 'removed' && member.role !== 'host')
   const [pendingId, setPendingId] = useState('')
   const [error, setError] = useState('')
   const currentMembership = bundle.roomMembers.find((member) => member.user_id === user?.id && member.status === 'active')
@@ -205,8 +223,16 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
     if (removeError) setError(removeError.message)
     else await reload()
   }
-  if (!canManage || (!requests.length && !participants.length)) return null
-  return <section className="pending-requests-panel session-participant-management">{requests.length > 0 && <><header><span>JOIN REQUESTS</span><b>{requests.length}</b></header>{requests.map((member) => <article key={member.id}><div><b>New musician</b><small>Account {member.user_id.slice(0, 8)}</small></div><button className="button button-secondary" disabled={pendingId === member.id} onClick={() => void resolveRequest(member, false)}>Decline</button><button className="button button-primary" disabled={pendingId === member.id} onClick={() => void resolveRequest(member, true)}>{pendingId === member.id ? <LoaderCircle className="spin" size={13} /> : 'Approve'}</button></article>)}</>}{participants.length > 0 && <><header><span>SESSION PARTICIPANTS</span><b>{participants.length}</b></header>{participants.map((member) => <article key={member.user_id}><div><b>{member.display_name || `Member ${member.user_id.slice(0, 8)}`}</b><small>{member.instrument_role || 'Team member'}</small></div><button className="button button-ghost member-remove" disabled={pendingId === member.user_id} onClick={() => void removeParticipant(member)}>{pendingId === member.user_id ? <LoaderCircle className="spin" size={13} /> : 'Remove from session'}</button></article>)}</>}{error && <small className="session-inline-error" role="alert">{error}</small>}</section>
+  async function restoreParticipant(member: SessionMember) {
+    if (!supabase || pendingId || !window.confirm(`Restore ${member.display_name || 'this member'} to the current session?`)) return
+    setPendingId(member.user_id); setError('')
+    const { error: restoreError } = await supabase.rpc('restore_room_session_member', { p_session_id: bundle.session.id, p_user_id: member.user_id })
+    setPendingId('')
+    if (restoreError) setError(restoreError.message)
+    else await reload()
+  }
+  if (!canManage || (!requests.length && !participants.length && !removedParticipants.length)) return null
+  return <section className="pending-requests-panel session-participant-management">{requests.length > 0 && <><header><span>JOIN REQUESTS</span><b>{requests.length}</b></header>{requests.map((member) => <article key={member.id}><div><b>{member.display_name || 'New musician'}</b><small>{member.instrument_role || `Account ${member.user_id.slice(0, 8)}`}</small></div><button className="button button-secondary" disabled={pendingId === member.id} onClick={() => void resolveRequest(member, false)}>Decline</button><button className="button button-primary" disabled={pendingId === member.id} onClick={() => void resolveRequest(member, true)}>{pendingId === member.id ? <LoaderCircle className="spin" size={13} /> : 'Approve'}</button></article>)}</>}{participants.length > 0 && <><header><span>SESSION PARTICIPANTS</span><b>{participants.length}</b></header>{participants.map((member) => <article key={member.user_id}><div><b>{member.display_name || `Member ${member.user_id.slice(0, 8)}`}</b><small>{member.instrument_role || 'Team member'}</small></div><button className="button button-ghost member-remove" disabled={pendingId === member.user_id} onClick={() => void removeParticipant(member)}>{pendingId === member.user_id ? <LoaderCircle className="spin" size={13} /> : 'Remove from session'}</button></article>)}</>}{removedParticipants.length > 0 && <><header><span>REMOVED FROM SESSION</span><b>{removedParticipants.length}</b></header>{removedParticipants.map((member) => <article key={member.user_id}><div><b>{member.display_name || `Member ${member.user_id.slice(0, 8)}`}</b><small>{member.instrument_role || 'Team member'}</small></div><button className="button button-secondary" disabled={pendingId === member.user_id} onClick={() => void restoreParticipant(member)}>{pendingId === member.user_id ? <LoaderCircle className="spin" size={13} /> : 'Restore to session'}</button></article>)}</>}{error && <small className="session-inline-error" role="alert">{error}</small>}</section>
 }
 
 function CurrentSlide({ song, section, index, total, showArtist = true, showChords = true, transpose = 0 }: { song: SessionSong | null; section: SlideSection; index: number; total: number; showArtist?: boolean; showChords?: boolean; transpose?: number }) {
@@ -240,14 +266,14 @@ function PrivateSongNote({ roomSongId }: { roomSongId: string | null }) {
     if (result.error) setMessage(result.error.message)
     else { if (!noteId && 'data' in result) setNoteId(result.data?.id ?? null); setMessage('Private note saved.') }
   }
-  return <section className="private-note-panel"><div><b>My private notes</b><span>Only you can see these.</span></div><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Personal cues, capo position, or reminders…" rows={2} /><footer>{message && <small>{message}</small>}<button className="button button-secondary" disabled={saving || !roomSongId} onClick={() => void saveNote()}>{saving ? 'Saving…' : 'Save note'}</button></footer></section>
+  return <section className="private-note-panel"><div><b>My private notes</b><span>Only you can see these.</span></div><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Personal cues, capo position, or remindersâ€¦" rows={2} /><footer>{message && <small>{message}</small>}<button className="button button-secondary" disabled={saving || !roomSongId} onClick={() => void saveNote()}>{saving ? 'Savingâ€¦' : 'Save note'}</button></footer></section>
 }
 
 export function HostSessionPage() {
   const { id = '' } = useParams()
   const { user } = useAuth()
   const { bundle, loading, error, connection, reload } = useSessionBundle(id)
-  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading live session…</div>
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading live sessionâ€¦</div>
   if (!bundle) return <main className="song-page"><div className="song-content"><p className="song-error">{error}</p><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></div></main>
   const membership = bundle.roomMembers.find((member) => member.user_id === user?.id && member.status === 'active')
   const isHost = user?.id === bundle.session.host_id || user?.id === bundle.roomOwnerId || membership?.role === 'host'
@@ -267,7 +293,7 @@ function SessionController({ bundle, connection, canControl, canEnd, canManageMe
   const nextSlide = getNextSlide(bundle, currentSongPosition, currentSectionPosition)
   const connectedCount = bundle.members.filter((member) => !member.left_at).length
   return <main className="session-page"><SessionTopbar roomName={bundle.roomName} roomId={bundle.session.room_id} /><div className="session-host-layout"><section className="session-stage"><div className="session-stage-heading"><div><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PRESENTATION PAUSED' : 'LIVE SESSION'}</span><h1>{bundle.session.title || bundle.roomName}</h1></div><div className="host-stage-actions"><Link className="button button-secondary" to={`/sessions/${bundle.session.id}/projector`} target="_blank" rel="noreferrer"><Maximize2 size={14} /> Projector</Link><ConnectionBadge status={connection} /></div></div><div className="host-preview host-preview-with-next"><CurrentSlide song={song} section={section} index={currentSectionPosition} total={sections.length} /><NextSlidePreview target={nextSlide} /></div>{controls.error && <p className="session-inline-error" role="alert">{controls.error}</p>}
-    {manager && bundle.state.status !== 'ended' ? <div className="host-control-bar"><button className="round-control" aria-label="Previous slide" disabled={controls.pending || (currentSongPosition <= 0 && currentSectionPosition === 0)} onClick={controls.previous}><ArrowLeft size={18} /></button><button className="button button-secondary" disabled={controls.pending} onClick={() => void controls.setPaused(bundle.state.status !== 'paused')}>{bundle.state.status === 'paused' ? <><CirclePlay size={15} /> Resume</> : <><CirclePause size={15} /> Pause</>}</button><button className="round-control next-control" aria-label="Next slide" disabled={controls.pending || (currentSongPosition === bundle.songs.length - 1 && currentSectionPosition === sections.length - 1)} onClick={controls.next}><ArrowRight size={18} /></button><button className="button button-ghost end-control" disabled={controls.pending} onClick={() => void controls.end()}><Square size={13} /> End session</button></div> : <div className="session-ended-note">{manager ? 'This session has ended.' : 'Only the room host or a co-host can control this presentation.'}</div>}</section><aside className="session-sidebar"><div className="session-sidebar-heading"><div><span className="panel-step">SET LIST</span><h2>{bundle.songs.length} songs</h2></div><ConnectionBadge status={connection} /></div><ol className="session-queue">{bundle.songs.map((item, songIndex) => { const isCurrent = item.id === song?.id; const itemSections = getSongSections(item); return <li className={isCurrent ? 'queue-current' : ''} key={item.id}><button disabled={!manager || bundle.state.status === 'ended' || controls.pending} onClick={() => void controls.change(songIndex, 0)}><span className="queue-number">{String(songIndex + 1).padStart(2, '0')}</span><span className="queue-song"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Song'} · {itemSections.length} sections</small></span>{isCurrent && <span className="queue-live-dot" />}</button>{isCurrent && <div className="queue-sections">{itemSections.map((itemSection, sectionIndex) => <button className={sectionIndex === currentSectionPosition ? 'section-current' : ''} key={`${item.id}-${sectionIndex}`} disabled={!manager || controls.pending || bundle.state.status === 'ended'} onClick={() => void controls.change(songIndex, sectionIndex)}>{itemSection.name}</button>)}</div>}</li> })}</ol><PendingRequestsPanel bundle={bundle} manager={manager} reload={reload} /><div className="session-members"><div><UsersRound size={14} /><b>Team members</b><span>{connectedCount}</span></div>{bundle.members.slice(0, 5).map((member) => <p key={member.user_id}><span className="member-avatar">{member.role === 'host' ? 'H' : 'M'}</span><span>{member.display_name || (member.role === 'host' ? 'Host' : `Member ${member.user_id.slice(0, 6)}`)}</span><small>{member.instrument_role || (member.role === 'host' ? 'Host' : 'Team member')}</small><small>{member.left_at ? 'Left session' : 'In room'}</small></p>)}</div></aside></div></main>
+    {manager && bundle.state.status !== 'ended' ? <div className="host-control-bar"><button className="round-control" aria-label="Previous slide" disabled={controls.pending || (currentSongPosition <= 0 && currentSectionPosition === 0)} onClick={controls.previous}><ArrowLeft size={18} /></button><button className="button button-secondary" disabled={controls.pending} onClick={() => void controls.setPaused(bundle.state.status !== 'paused')}>{bundle.state.status === 'paused' ? <><CirclePlay size={15} /> Resume</> : <><CirclePause size={15} /> Pause</>}</button><button className="round-control next-control" aria-label="Next slide" disabled={controls.pending || (currentSongPosition === bundle.songs.length - 1 && currentSectionPosition === sections.length - 1)} onClick={controls.next}><ArrowRight size={18} /></button><button className="button button-ghost end-control" disabled={controls.pending} onClick={() => void controls.end()}><Square size={13} /> End session</button></div> : <div className="session-ended-note">{manager ? 'This session has ended.' : 'Only the room host or a co-host can control this presentation.'}</div>}</section><aside className="session-sidebar"><div className="session-sidebar-heading"><div><span className="panel-step">SET LIST</span><h2>{bundle.songs.length} songs</h2></div><ConnectionBadge status={connection} /></div><ol className="session-queue">{bundle.songs.map((item, songIndex) => { const isCurrent = item.id === song?.id; const itemSections = getSongSections(item); return <li className={isCurrent ? 'queue-current' : ''} key={item.id}><button disabled={!manager || bundle.state.status === 'ended' || controls.pending} onClick={() => void controls.change(songIndex, 0)}><span className="queue-number">{String(songIndex + 1).padStart(2, '0')}</span><span className="queue-song"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Song'} Â· {itemSections.length} sections</small></span>{isCurrent && <span className="queue-live-dot" />}</button>{isCurrent && <div className="queue-sections">{itemSections.map((itemSection, sectionIndex) => <button className={sectionIndex === currentSectionPosition ? 'section-current' : ''} key={`${item.id}-${sectionIndex}`} disabled={!manager || controls.pending || bundle.state.status === 'ended'} onClick={() => void controls.change(songIndex, sectionIndex)}>{itemSection.name}</button>)}</div>}</li> })}</ol><PendingRequestsPanel bundle={bundle} manager={manager} reload={reload} /><div className="session-members"><div><UsersRound size={14} /><b>Team members</b><span>{connectedCount}</span></div>{bundle.members.slice(0, 5).map((member) => <p key={member.user_id}><span className="member-avatar">{member.role === 'host' ? 'H' : 'M'}</span><span>{member.display_name || (member.role === 'host' ? 'Host' : `Member ${member.user_id.slice(0, 6)}`)}</span><small>{member.instrument_role || (member.role === 'host' ? 'Host' : 'Team member')}</small><small>{member.left_at ? 'Left session' : 'In room'}</small></p>)}</div></aside></div></main>
 }
 
 type NextSlideTarget = { song: SessionSong; section: SlideSection; index: number; total: number } | null
@@ -285,14 +311,14 @@ function getNextSlide(bundle: SessionBundle, songPosition: number, sectionPositi
 }
 
 function NextSlidePreview({ target }: { target: NextSlideTarget }) {
-  return <aside className="next-slide-preview"><header><span>NEXT SLIDE</span>{target ? target.section.name : 'END OF SET'}</header>{target ? <CurrentSlide song={target.song} section={target.section} index={target.index} total={target.total} showArtist={false} /> : <p>You’re at the end of the prepared set.</p>}</aside>
+  return <aside className="next-slide-preview"><header><span>NEXT SLIDE</span>{target ? target.section.name : 'END OF SET'}</header>{target ? <CurrentSlide song={target.song} section={target.section} index={target.index} total={target.total} showArtist={false} /> : <p>Youâ€™re at the end of the prepared set.</p>}</aside>
 }
 
 export function MemberDisplayPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { bundle, loading, error, connection } = useSessionBundle(id)
+  const { bundle, loading, error, connection, refresh } = useSessionBundle(id)
   const [displayPreferences, setDisplayPreferences] = useState({ showChords: true, transpose: 0, fontSize: 28, theme: 'dark', autoScroll: false, keepScreenAwake: false, orientation: 'auto' as 'auto' | 'portrait' | 'landscape' })
   const [leaving, setLeaving] = useState(false)
   const [leaveError, setLeaveError] = useState('')
@@ -365,17 +391,22 @@ export function MemberDisplayPage() {
     const { error: rpcError } = await supabase.rpc('rejoin_room_session', { p_session_id: bundle.session.id })
     setRejoining(false)
     if (rpcError) { setRejoinError(rpcError.message); return }
-    window.location.reload()
+    await refresh()
   }
-  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Connecting to presentation…</div>
+  const currentSessionMember = bundle?.members.find((member) => member.user_id === user?.id)
+  useEffect(() => {
+    if (!currentSessionMember || currentSessionMember.departure_reason !== 'removed' || bundle?.state.status === 'ended') return
+    const timer = window.setInterval(() => { void refresh() }, 3000)
+    return () => window.clearInterval(timer)
+  }, [bundle?.session.id, bundle?.state.status, currentSessionMember?.departure_reason])
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Connecting to presentationâ€¦</div>
   if (!bundle) return <main className="member-display-page"><p className="song-error">{error}</p><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></main>
-  const currentSessionMember = bundle.members.find((member) => member.user_id === user?.id)
   if (bundle.state.status !== 'ended' && (!currentSessionMember || currentSessionMember.left_at)) {
     const removed = currentSessionMember?.departure_reason === 'removed'
-    return <main className="member-display-page"><div className="session-departed-card"><span className="session-status status-paused">SESSION ACCESS ENDED</span><h1>You’re no longer in this session.</h1><p>{removed ? 'A room manager removed you from this session. Contact the host if you need access again.' : 'Your room membership is active, so you can rejoin this session.'}</p>{rejoinError && <p className="session-inline-error" role="alert">{rejoinError}</p>}{!removed && <button className="button button-primary" disabled={rejoining} onClick={() => void rejoinSession()}>{rejoining ? <LoaderCircle className="spin" size={14} /> : null} Rejoin session</button>}<ButtonLink to={`/rooms/${bundle.session.room_id}`} variant="secondary">Return to room <ArrowRight size={14} /></ButtonLink></div></main>
+    return <main className="member-display-page"><div className="session-departed-card"><span className={`session-status ${currentSessionMember ? 'status-paused' : 'status-live'}`}>{currentSessionMember ? 'SESSION ACCESS ENDED' : 'LIVE SESSION'}</span><h1>{currentSessionMember ? 'You are no longer in this session.' : 'Join the live presentation.'}</h1><p>{removed ? 'A room manager removed you from this session. This screen will resume automatically if the host restores your access.' : currentSessionMember ? 'Your room membership is active, so you can rejoin this session.' : 'Your room membership is active. Join the live presentation to follow along.'}</p>{rejoinError && <p className="session-inline-error" role="alert">{rejoinError}</p>}{!removed && <button className="button button-primary" disabled={rejoining} onClick={() => void rejoinSession()}>{rejoining ? <LoaderCircle className="spin" size={14} /> : null} {currentSessionMember ? 'Rejoin session' : 'Join session'}</button>}<ButtonLink to={`/rooms/${bundle.session.room_id}`} variant="secondary">Return to room <ArrowRight size={14} /></ButtonLink></div></main>
   }
   const resolvedTheme = displayPreferences.theme === 'system' ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : displayPreferences.theme
-  return <main className={`member-display-page theme-${resolvedTheme}`}><header className="member-display-top"><Link className="brand" to={`/rooms/${bundle.session.room_id}`}><span className="brand-mark">d.</span><span>DUYOG</span></Link><div className="member-display-status"><ConnectionBadge status={connection} /><Link className="button button-ghost display-settings-link" to="/settings" aria-label="Personal settings"><Settings size={15} /></Link><button className="button button-ghost" onClick={() => void updateDisplayPreferences({ showChords: !displayPreferences.showChords })}>{displayPreferences.showChords ? 'Hide chords' : 'Show chords'}</button><button className="button button-ghost transpose-step" aria-label="Transpose down" onClick={() => void updateDisplayPreferences({ transpose: Math.max(-11, displayPreferences.transpose - 1) })}>−</button><span className="transpose-current">{displayPreferences.transpose > 0 ? `+${displayPreferences.transpose}` : displayPreferences.transpose}</span><button className="button button-ghost transpose-step" aria-label="Transpose up" onClick={() => void updateDisplayPreferences({ transpose: Math.min(11, displayPreferences.transpose + 1) })}>+</button><button className="button button-ghost autoscroll-toggle" onClick={() => void updateDisplayPreferences({ autoScroll: !displayPreferences.autoScroll })}>{displayPreferences.autoScroll ? 'Stop scroll' : 'Auto scroll'}</button><button className="button button-ghost autoscroll-toggle" onClick={() => void updateDisplayPreferences({ keepScreenAwake: !displayPreferences.keepScreenAwake })}>{displayPreferences.keepScreenAwake ? "Keep awake: on" : "Keep awake: off"}</button><label className="display-orientation"><span className="sr-only">Screen orientation</span><select aria-label="Screen orientation" value={displayPreferences.orientation} onChange={(event) => void updateDisplayPreferences({ orientation: event.target.value as typeof displayPreferences.orientation })}><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>{bundle.state.status !== 'ended' && <button className="button button-ghost leave-session-button" disabled={leaving} onClick={() => void leaveSession()}>{leaving ? <LoaderCircle className="spin" size={13} /> : null} Leave session</button>}</div></header>{leaveError && <p className="session-inline-error member-leave-error" role="alert">{leaveError}</p>}<div className="member-display-content" style={{ '--member-font-size': `${displayPreferences.fontSize}px` } as CSSProperties}><div className="member-display-kicker"><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><span>{bundle.roomName}</span></div><CurrentSlide song={song} section={section} index={position} total={sections.length} showArtist={false} showChords={displayPreferences.showChords} transpose={displayPreferences.transpose} /><div className="member-slide-details"><span>{song?.snapshot.artist || 'Artist not listed'}</span>{song?.snapshot.original_key && <span>ORIGINAL KEY <b>{song.snapshot.original_key}</b></span>}{song?.snapshot.original_key && <span>DISPLAY KEY <b>{transposeChord(song.snapshot.original_key, displayPreferences.transpose)}</b></span>}{song?.snapshot.bpm && <span>{song.snapshot.bpm} BPM</span>}</div><PrivateSongNote roomSongId={song?.id ?? null} /><footer className="member-display-footer"><span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span><span><Radio size={13} /> Following the host</span></footer></div></main>
+  return <main className={`member-display-page theme-${resolvedTheme}`}><header className="member-display-top"><Link className="brand" to={`/rooms/${bundle.session.room_id}`}><span className="brand-mark">d.</span><span>DUYOG</span></Link><div className="member-display-status"><ConnectionBadge status={connection} /><Link className="button button-ghost display-settings-link" to="/settings" aria-label="Personal settings"><Settings size={15} /></Link><button className="button button-ghost" onClick={() => void updateDisplayPreferences({ showChords: !displayPreferences.showChords })}>{displayPreferences.showChords ? 'Hide chords' : 'Show chords'}</button><button className="button button-ghost transpose-step" aria-label="Transpose down" onClick={() => void updateDisplayPreferences({ transpose: Math.max(-11, displayPreferences.transpose - 1) })}>âˆ’</button><span className="transpose-current">{displayPreferences.transpose > 0 ? `+${displayPreferences.transpose}` : displayPreferences.transpose}</span><button className="button button-ghost transpose-step" aria-label="Transpose up" onClick={() => void updateDisplayPreferences({ transpose: Math.min(11, displayPreferences.transpose + 1) })}>+</button><button className="button button-ghost autoscroll-toggle" onClick={() => void updateDisplayPreferences({ autoScroll: !displayPreferences.autoScroll })}>{displayPreferences.autoScroll ? 'Stop scroll' : 'Auto scroll'}</button><button className="button button-ghost autoscroll-toggle" onClick={() => void updateDisplayPreferences({ keepScreenAwake: !displayPreferences.keepScreenAwake })}>{displayPreferences.keepScreenAwake ? "Keep awake: on" : "Keep awake: off"}</button><label className="display-orientation"><span className="sr-only">Screen orientation</span><select aria-label="Screen orientation" value={displayPreferences.orientation} onChange={(event) => void updateDisplayPreferences({ orientation: event.target.value as typeof displayPreferences.orientation })}><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>{bundle.state.status !== 'ended' && <button className="button button-ghost leave-session-button" disabled={leaving} onClick={() => void leaveSession()}>{leaving ? <LoaderCircle className="spin" size={13} /> : null} Leave session</button>}</div></header>{leaveError && <p className="session-inline-error member-leave-error" role="alert">{leaveError}</p>}<div className="member-display-content" style={{ '--member-font-size': `${displayPreferences.fontSize}px` } as CSSProperties}><div className="member-display-kicker"><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><span>{bundle.roomName}</span></div><CurrentSlide song={song} section={section} index={position} total={sections.length} showArtist={false} showChords={displayPreferences.showChords} transpose={displayPreferences.transpose} /><div className="member-slide-details"><span>{song?.snapshot.artist || 'Artist not listed'}</span>{song?.snapshot.original_key && <span>ORIGINAL KEY <b>{song.snapshot.original_key}</b></span>}{song?.snapshot.original_key && <span>DISPLAY KEY <b>{transposeChord(song.snapshot.original_key, displayPreferences.transpose)}</b></span>}{song?.snapshot.bpm && <span>{song.snapshot.bpm} BPM</span>}</div><PrivateSongNote roomSongId={song?.id ?? null} /><footer className="member-display-footer"><span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span><span><Radio size={13} /> Following the host</span></footer></div></main>
 }
 
 export function ProjectorDisplayPage() {
@@ -395,7 +426,7 @@ export function ProjectorDisplayPage() {
     if (document.fullscreenElement) await document.exitFullscreen()
     else await document.querySelector<HTMLElement>('.projector-page')?.requestFullscreen().catch(() => {})
   }
-  if (loading) return <div className="song-loading full-height">Connecting projector displayâ€¦</div>
+  if (loading) return <div className="song-loading full-height">Connecting projector displayÃ¢â‚¬Â¦</div>
   if (!bundle) return <main className="projector-page"><p className="song-error">{error}</p><ButtonLink to="/sessions" variant="secondary">Back to sessions</ButtonLink></main>
-  return <main className="projector-page"><header className="projector-toolbar"><span className="projector-brand">DUYOG <i>·</i> {bundle.roomName}</span><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><ConnectionBadge status={connection} /><button className="button button-ghost" onClick={() => void toggleFullscreen()}><Maximize2 size={14} /> {fullscreen ? 'Exit full screen' : 'Full screen'}</button></header><div className="projector-content"><CurrentSlide song={song} section={section} index={position} total={sections.length} showArtist={false} /><footer><span>{bundle.session.title || bundle.roomName}</span><span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span></footer></div></main>
+  return <main className="projector-page"><header className="projector-toolbar"><span className="projector-brand">DUYOG <i>Â·</i> {bundle.roomName}</span><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><ConnectionBadge status={connection} /><button className="button button-ghost" onClick={() => void toggleFullscreen()}><Maximize2 size={14} /> {fullscreen ? 'Exit full screen' : 'Full screen'}</button></header><div className="projector-content"><CurrentSlide song={song} section={section} index={position} total={sections.length} showArtist={false} /><footer><span>{bundle.session.title || bundle.roomName}</span><span>SLIDE {String(position + 1).padStart(2, '0')} / {String(sections.length).padStart(2, '0')}</span></footer></div></main>
 }

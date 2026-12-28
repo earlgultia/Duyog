@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, LoaderCircle, Save, SlidersHorizontal } from 'lucide-react'
 import { z } from 'zod'
@@ -31,7 +31,7 @@ export function SettingsPage() {
       const { data, error: loadError } = await supabase.from('member_preferences').select('font_size,show_chords,transpose_semitones,theme,auto_scroll,instrument_role,keep_screen_awake,orientation').eq('user_id', user.id).maybeSingle()
       if (!alive) return
       if (loadError) setError(loadError.message)
-      else if (data) setValues({ fontSize: data.font_size, showChords: data.show_chords, transposeSemitones: data.transpose_semitones, theme: data.theme, autoScroll: data.auto_scroll, instrumentRole: data.instrument_role || String(user.user_metadata.instrument_role ?? '') })
+      else if (data) setValues({ fontSize: data.font_size, showChords: data.show_chords, transposeSemitones: data.transpose_semitones, theme: data.theme, autoScroll: data.auto_scroll, instrumentRole: data.instrument_role ?? '' })
       else setValues((current) => ({ ...current, instrumentRole: String(user.user_metadata.instrument_role ?? '') }))
       setLoading(false)
     }
@@ -53,24 +53,26 @@ export function SettingsPage() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check your settings.'); return }
     if (!supabase || !user) { setError('Connect Supabase and sign in before saving.'); return }
     setSaving(true)
-    const { error: saveError } = await supabase.from('member_preferences').upsert({
-      user_id: user.id,
-      font_size: parsed.data.fontSize,
-      show_chords: parsed.data.showChords,
-      transpose_semitones: parsed.data.transposeSemitones,
-      theme: parsed.data.theme,
-      auto_scroll: parsed.data.autoScroll,
-      instrument_role: parsed.data.instrumentRole || null,
-    })
-    const { error: profileError } = parsed.data.instrumentRole
-      ? await supabase.from('profiles').update({ instrument_role: parsed.data.instrumentRole }).eq('id', user.id)
-      : { error: null }
+    const { error: ensureError } = await supabase.from('member_preferences').upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true })
+    let saveError = ensureError
+    if (!saveError) {
+      const result = await supabase.from('member_preferences').update({
+        font_size: parsed.data.fontSize,
+        show_chords: parsed.data.showChords,
+        transpose_semitones: parsed.data.transposeSemitones,
+        theme: parsed.data.theme,
+        auto_scroll: parsed.data.autoScroll,
+        instrument_role: parsed.data.instrumentRole || null,
+      }).eq('user_id', user.id)
+      saveError = result.error
+    }
+    const { error: profileError } = saveError ? { error: null } : await supabase.from('profiles').update({ instrument_role: parsed.data.instrumentRole || null }).eq('id', user.id)
     setSaving(false)
     if (saveError || profileError) setError(saveError?.message ?? profileError?.message ?? 'Settings could not be saved.')
     else setMessage('Your preferences are saved for your account.')
   }
-  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={18} /> Loading your preferencesâ€¦</div>
-  return <main className="song-page"><header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Settings</span></nav></header><div className="song-content settings-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> PERSONAL DISPLAY</p><h1>Your settings.</h1><p className="song-subtitle">These choices affect your own musician display and stay private to your account.</p>{error && <div className="song-error" role="alert">{error}</div>}<form className="settings-form" onSubmit={submit}><section className="settings-card"><header><span className="settings-icon"><SlidersHorizontal size={17} /></span><div><h2>Reading preferences</h2><p>Make the live song display comfortable for you.</p></div></header><label className="setting-row"><span><b>Lyrics size</b><small>Choose a comfortable reading size.</small></span><div className="range-control"><input type="range" min="12" max="64" step="1" value={values.fontSize} onChange={(event) => update('fontSize', Number(event.target.value))} /><output>{values.fontSize}px</output></div></label><label className="setting-row"><span><b>Chord transposition</b><small>Transpose only the chords on your display.</small></span><div className="transpose-control"><button type="button" aria-label="Transpose down" disabled={values.transposeSemitones <= -11} onClick={() => update('transposeSemitones', values.transposeSemitones - 1)}>âˆ’</button><output>{values.transposeSemitones > 0 ? `+${values.transposeSemitones}` : values.transposeSemitones} semitones</output><button type="button" aria-label="Transpose up" disabled={values.transposeSemitones >= 11} onClick={() => update('transposeSemitones', values.transposeSemitones + 1)}>+</button><button type="button" className="reset-transpose" onClick={() => update('transposeSemitones', 0)}>Reset</button></div></label><label className="setting-row"><span><b>Show chords</b><small>Display chords above the lyrics.</small></span><input className="settings-checkbox" type="checkbox" checked={values.showChords} onChange={(event) => update('showChords', event.target.checked)} /></label><label className="setting-row"><span><b>Theme</b><small>Choose the presentation display appearance.</small></span><select value={values.theme} onChange={(event) => update('theme', event.target.value as Preferences['theme'])}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Use device setting</option></select></label><label className="setting-row"><span><b>Instrument or ministry role</b><small>Shown to your worship team.</small></span><select value={values.instrumentRole} onChange={(event) => update('instrumentRole', event.target.value)}><option value="">Choose role</option>{roles.map((role) => <option key={role}>{role}</option>)}</select></label>{values.instrumentRole && <div className="instrument-preset-row"><span>Apply a display layout for {values.instrumentRole}.</span><button className="button button-secondary" type="button" onClick={applyInstrumentPreset}>Apply role preset</button></div>}<label className="setting-row"><span><b>Auto-scroll</b><small>Allow the display to scroll long sections gradually.</small></span><input className="settings-checkbox" type="checkbox" checked={values.autoScroll} onChange={(event) => update('autoScroll', event.target.checked)} /></label></section><div className="settings-footer">{message && <span className="settings-success">{message}</span>}<button className="button button-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : <Save size={14} />} Save preferences</button></div></form><DevicePreferenceControls userId={user?.id} /><section className="settings-card private-note-explainer"><h2>Private song notes</h2><p>Notes you add in a live member display are stored in your account and are never shown to other team members.</p></section></div></main>
+  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={18} /> Loading your preferences...</div>
+  return <main className="song-page"><header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Settings</span></nav></header><div className="song-content settings-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> PERSONAL DISPLAY</p><h1>Your settings.</h1><p className="song-subtitle">These choices affect your own musician display and stay private to your account.</p>{error && <div className="song-error" role="alert">{error}</div>}<form className="settings-form" onSubmit={submit}><section className="settings-card"><header><span className="settings-icon"><SlidersHorizontal size={17} /></span><div><h2>Reading preferences</h2><p>Make the live song display comfortable for you.</p></div></header><label className="setting-row"><span><b>Lyrics size</b><small>Choose a comfortable reading size.</small></span><div className="range-control"><input type="range" min="12" max="64" step="1" value={values.fontSize} onChange={(event) => update('fontSize', Number(event.target.value))} /><output>{values.fontSize}px</output></div></label><label className="setting-row"><span><b>Chord transposition</b><small>Transpose only the chords on your display.</small></span><div className="transpose-control"><button type="button" aria-label="Transpose down" disabled={values.transposeSemitones <= -11} onClick={() => update('transposeSemitones', values.transposeSemitones - 1)}>−</button><output aria-live="polite">{values.transposeSemitones > 0 ? `+${values.transposeSemitones}` : values.transposeSemitones} semitones</output><button type="button" aria-label="Transpose up" disabled={values.transposeSemitones >= 11} onClick={() => update('transposeSemitones', values.transposeSemitones + 1)}>+</button><button type="button" className="reset-transpose" disabled={values.transposeSemitones === 0} onClick={() => update('transposeSemitones', 0)}>Reset</button></div></label><label className="setting-row"><span><b>Show chords</b><small>Display chords above the lyrics.</small></span><input className="settings-checkbox" type="checkbox" checked={values.showChords} onChange={(event) => update('showChords', event.target.checked)} /></label><label className="setting-row"><span><b>Theme</b><small>Choose the presentation display appearance.</small></span><select value={values.theme} onChange={(event) => update('theme', event.target.value as Preferences['theme'])}><option value="dark">Dark</option><option value="light">Light</option><option value="system">Use device setting</option></select></label><label className="setting-row"><span><b>Instrument or ministry role</b><small>Shown to your worship team.</small></span><select value={values.instrumentRole} onChange={(event) => update('instrumentRole', event.target.value)}><option value="">Choose role</option>{roles.map((role) => <option key={role}>{role}</option>)}</select></label>{values.instrumentRole && <div className="instrument-preset-row"><span>Apply a display layout for {values.instrumentRole}.</span><button className="button button-secondary" type="button" onClick={applyInstrumentPreset}>Apply role preset</button></div>}<label className="setting-row"><span><b>Auto-scroll</b><small>Allow the display to scroll long sections gradually.</small></span><input className="settings-checkbox" type="checkbox" checked={values.autoScroll} onChange={(event) => update('autoScroll', event.target.checked)} /></label></section><div className="settings-footer">{message && <span className="settings-success">{message}</span>}<button className="button button-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : <Save size={14} />} Save preferences</button></div></form><DevicePreferenceControls userId={user?.id} /><section className="settings-card private-note-explainer"><h2>Private song notes</h2><p>Notes you add in a live member display are stored in your account and are never shown to other team members.</p></section></div></main>
 }
 
 function DevicePreferenceControls({ userId }: { userId?: string }) {
@@ -94,7 +96,8 @@ function DevicePreferenceControls({ userId }: { userId?: string }) {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError(''); setMessage('')
     if (!supabase || !userId) { setSaving(false); setError('Connect Supabase and sign in before saving.'); return }
-    const { error: saveError } = await supabase.from('member_preferences').upsert({ user_id: userId, keep_screen_awake: keepAwake, orientation })
+    const { error: ensureError } = await supabase.from('member_preferences').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true })
+    const { error: saveError } = ensureError ? { error: ensureError } : await supabase.from('member_preferences').update({ keep_screen_awake: keepAwake, orientation }).eq('user_id', userId)
     setSaving(false)
     if (saveError) setError(saveError.message)
     else setMessage('Device display preferences saved.')

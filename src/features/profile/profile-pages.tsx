@@ -10,8 +10,7 @@ const instrumentRoles = ['Lead Guitarist','Rhythm Guitarist','Bass Guitarist','D
 type Profile = { full_name: string; display_name: string; instrument_role: string | null; phone: string | null; avatar_url: string | null }
 const profileSchema = z.object({ full_name: z.string().trim().min(2, 'Enter your full name.'), display_name: z.string().trim().min(2, 'Enter a display name.'), instrument_role: z.string(), phone: z.string().trim(), avatar_url: z.string().trim().url('Enter a valid image URL.').or(z.literal('')) })
 const avatarCacheKey = (userId: string) => `duyog-profile-avatar:${userId}`
-function readCachedAvatar(userId?: string, metadataAvatar?: unknown) {
-  if (typeof metadataAvatar === 'string' && metadataAvatar) return metadataAvatar
+function readCachedAvatar(userId?: string) {
   if (!userId || typeof window === 'undefined') return ''
   try { return window.localStorage.getItem(avatarCacheKey(userId)) ?? '' } catch { return '' }
 }
@@ -23,7 +22,7 @@ function cacheAvatar(userId: string, url: string) {
 }
 
 function ProfileTopbar({ current }: { current: string }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><span className="brand-mark">d.</span><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{current}</span></nav></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>{current}</span></nav></header>
 }
 
 export function ProfilePage() {
@@ -139,7 +138,7 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const [name, setName] = useState('')
-  const [avatarUrl, setAvatarUrl] = useState(() => readCachedAvatar(user?.id, user?.user_metadata.avatar_url))
+  const [avatarUrl, setAvatarUrl] = useState(() => readCachedAvatar(user?.id))
   const [confirmLogout, setConfirmLogout] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
@@ -152,7 +151,7 @@ export function DashboardPage() {
     async function load() {
       if (!supabase || !user) { setError('Connect Supabase and sign in to load your workspace.'); setLoading(false); return }
       const today = new Date().toISOString().slice(0, 10)
-      setAvatarUrl(readCachedAvatar(user.id, user.user_metadata.avatar_url))
+      setAvatarUrl(readCachedAvatar(user.id))
       void supabase.from('profiles').select('avatar_url').eq('id', user.id).maybeSingle().then(({ data }) => {
         if (!alive || !data) return
         const nextAvatarUrl = data.avatar_url ?? ''

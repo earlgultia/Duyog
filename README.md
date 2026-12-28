@@ -217,3 +217,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 125 live-session loading recovery: session bundle requests now catch failures, stop the spinner after a 15-second deadline, invalidate late responses, and expose retry actions in host, member, and projector views.
 
 - [x] Phase 126 session startup responsiveness: live-session pages avoid a duplicate first Realtime refresh, keep loaded lyrics visible during later refreshes, and hydrate names and images in the background so optional profile data cannot block the session.
+
+- [x] Phase 127 Android live-slide fit: host, member, and projector slides wrap ChordPro segments and lyrics within the phone card so long chorded lines stay readable without horizontal clipping.

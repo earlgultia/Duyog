@@ -784,10 +784,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media(max-width:760px) {
   .session-page .current-slide,.member-display-page .current-slide,.projector-page .current-slide { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
   .session-page .current-slide .chordpro-preview,.member-display-page .current-slide .chordpro-preview,.projector-page .current-slide .chordpro-preview { display:block; box-sizing:border-box; width:100%; min-width:0; max-width:100%; overflow:visible; }
-  .session-page .current-slide .chordpro-line,.member-display-page .current-slide .chordpro-line,.projector-page .current-slide .chordpro-line { display:flex; flex-wrap:wrap; align-items:flex-start; box-sizing:border-box; width:100%; min-width:0; max-width:100%; white-space:normal; }
-  .session-page .current-slide .chordpro-segment,.member-display-page .current-slide .chordpro-segment,.projector-page .current-slide .chordpro-segment { display:inline-flex; flex:0 0 auto; flex-direction:column; align-items:flex-start; box-sizing:border-box; width:max-content; min-width:0; max-width:100%; white-space:normal; }
-  .session-page .current-slide .chordpro-lyric,.member-display-page .current-slide .chordpro-lyric,.projector-page .current-slide .chordpro-lyric { display:block; box-sizing:border-box; width:max-content; min-width:0; max-width:100%; white-space:pre-wrap; overflow-wrap:break-word; word-break:normal; }
+  .session-page .current-slide .chordpro-line,.member-display-page .current-slide .chordpro-line,.projector-page .current-slide .chordpro-line { display:block; box-sizing:border-box; width:100%; min-width:0; max-width:100%; white-space:normal; overflow-wrap:normal; }
+  .session-page .current-slide .chordpro-segment,.member-display-page .current-slide .chordpro-segment,.projector-page .current-slide .chordpro-segment { display:inline-flex; vertical-align:top; flex-direction:column; align-items:flex-start; box-sizing:border-box; width:auto; min-width:0; max-width:100%; white-space:pre-wrap; }
+  .session-page .current-slide .chordpro-lyric,.member-display-page .current-slide .chordpro-lyric,.projector-page .current-slide .chordpro-lyric { display:block; box-sizing:border-box; width:auto; min-width:0; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; word-break:normal; }
   .session-page .current-slide .chordpro-preview { font-size:clamp(12px,3.5vw,16px); }
   .member-display-content .current-slide .chordpro-preview { font-size:min(var(--member-font-size,28px),20px); }
   .projector-content .current-slide .chordpro-preview { font-size:clamp(13px,3.8vw,19px); }
+  .next-slide-preview>.current-slide { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; min-width:0; }
+  .next-slide-preview .current-slide h1 { min-width:0; overflow-wrap:anywhere; }
+  .next-slide-preview .current-slide .chordpro-preview { width:100%; max-height:none; overflow:visible; font-size:13px; line-height:1.65; }
+  .next-slide-preview .current-slide .chordpro-line { min-height:0; }
 }

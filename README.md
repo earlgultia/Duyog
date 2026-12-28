@@ -207,3 +207,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 120 direct room route guards: invitation and playlist pages check the matching room capability before rendering edit controls and show a clear return path when the signed-in member lacks access.
 
 - [x] Phase 121 organization room directory: organization pages list their rooms with service details and each member's active, pending, declined, or invitation-required access state; the Rooms page separates organization rooms from rooms the user can open.
+
+- [x] Phase 122 QR invitation acceptance recovery: the join page now surfaces Edge Function response details and explains when the accept-room-invitation endpoint is unreachable.

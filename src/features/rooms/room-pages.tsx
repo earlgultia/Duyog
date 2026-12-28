@@ -722,11 +722,24 @@ export function JoinRoomInvitationPage() {
     attemptedToken.current = token
     async function accept() {
       if (!supabase) { setStatus('error'); setError('Connect Supabase before accepting an invitation.'); return }
-      const { data, error: invokeError } = await supabase.functions.invoke<{ roomId: string; roomName: string; status: 'active' | 'pending' }>('accept-room-invitation', { body: { token } })
-      if (invokeError || !data) { setStatus('error'); setError(invokeError?.message ?? 'Invitation could not be accepted.'); return }
-      setRoomId(data.roomId); setRoomName(data.roomName); setStatus(data.status)
-      const { data: schedule } = await supabase.from('rooms').select('service_date,service_time,service_location').eq('id', data.roomId).maybeSingle()
-      if (schedule) setServiceDetails(schedule)
+      try {
+        const { data, error: invokeError } = await supabase.functions.invoke<{ roomId: string; roomName: string; status: 'active' | 'pending' }>('accept-room-invitation', { body: { token } })
+        if (invokeError) {
+          const detail = await edgeFunctionErrorMessage(invokeError)
+          setStatus('error')
+          setError(detail.toLowerCase().includes('failed to send a request')
+            ? 'The room invitation service could not be reached. Ask the room host to deploy the accept-room-invitation function, then try this link again.'
+            : detail)
+          return
+        }
+        if (!data) { setStatus('error'); setError('The invitation service returned no response. Please try again.'); return }
+        setRoomId(data.roomId); setRoomName(data.roomName); setStatus(data.status)
+        const { data: schedule } = await supabase.from('rooms').select('service_date,service_time,service_location').eq('id', data.roomId).maybeSingle()
+        if (schedule) setServiceDetails(schedule)
+      } catch (acceptError) {
+        setStatus('error')
+        setError(acceptError instanceof Error ? acceptError.message : 'The invitation could not be accepted. Check your connection and try again.')
+      }
     }
     void accept()
   }, [token, attemptedToken])

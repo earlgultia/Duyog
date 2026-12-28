@@ -149,10 +149,14 @@ function useSessionBundle(sessionId: string) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const requestSequence = useRef(0)
+  const loadedSessionId = useRef('')
+  useEffect(() => {
+    if (bundle?.session.id === sessionId) loadedSessionId.current = sessionId
+  }, [bundle, sessionId])
   const load = useCallback(async (showSpinner = true) => {
     const requestId = ++requestSequence.current
     if (!supabase) { setError('Connect Supabase to open this live session.'); setLoading(false); return }
-    if (showSpinner) setLoading(true)
+    if (showSpinner && loadedSessionId.current !== sessionId) setLoading(true)
     const timeout = window.setTimeout(() => {
       if (requestSequence.current !== requestId) return
       requestSequence.current += 1
@@ -270,7 +274,7 @@ function useSessionBundle(sessionId: string) {
       .on('broadcast', { event: 'session.member_left' }, () => { void load(false) })
       .on('broadcast', { event: 'session.member_joined' }, () => { void load(false) })
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { setConnection(navigator.onLine ? 'connected' : 'offline'); void load(false) }
+        if (status === 'SUBSCRIBED') setConnection(navigator.onLine ? 'connected' : 'offline')
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setConnection(navigator.onLine ? 'reconnecting' : 'offline')
         else setConnection(navigator.onLine ? 'connecting' : 'offline')
       })

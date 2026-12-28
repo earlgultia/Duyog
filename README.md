@@ -92,7 +92,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 
 - [x] Phase 63 participant session review: members can browse the captured songs and sections after a session ends without changing the shared presentation state.
 
-- [x] Phase 64 projector archive review: the projector screen can navigate an ended session’s saved songs and sections without broadcasting review position changes.
+- [x] Phase 64 projector archive review: the projector screen can navigate an ended sessionï¿½s saved songs and sections without broadcasting review position changes.
 
 - [x] Phase 65 keyboard archive review: left and right arrow keys navigate ended session reviews outside text fields; navigation remains local to each screen.
 
@@ -106,9 +106,9 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 
 - [x] Phase 70 service details: rooms can store an optional service time and location, shown in room, dashboard, calendar, and calendar exports.
 
-- [x] Phase 71 invitation context: invitees see the room’s next service date, time, and location after accepting a room invitation.
+- [x] Phase 71 invitation context: invitees see the roomï¿½s next service date, time, and location after accepting a room invitation.
 
-- [x] Phase 72 live service context: active session views show the room’s scheduled date, time, and location for hosts, musicians, and the projector.
+- [x] Phase 72 live service context: active session views show the roomï¿½s scheduled date, time, and location for hosts, musicians, and the projector.
 
 - [x] Phase 73 service context history: each new session preserves its room date, time, and location so archived presentation views show the original details.
 
@@ -216,4 +216,4 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 
 - [x] Phase 125 live-session loading recovery: session bundle requests now catch failures, stop the spinner after a 15-second deadline, invalidate late responses, and expose retry actions in host, member, and projector views.
 
-- [x] Phase 126 session startup responsiveness: live-session pages render as soon as core session data is ready; profile lookup now hydrates names and images in the background so it cannot hold the session on its loading screen.
+- [x] Phase 126 session startup responsiveness: live-session pages avoid a duplicate first Realtime refresh, keep loaded lyrics visible during later refreshes, and hydrate names and images in the background so optional profile data cannot block the session.

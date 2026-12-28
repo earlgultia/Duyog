@@ -34,6 +34,7 @@ DUYOG is a worship-team songbook and synchronized presentation workspace. This r
 - [x] Phase 28 room set key overrides: hosts can transpose a prepared song snapshot for a service without changing the songbook original.
 - [x] Phase 29 song editor recovery: new song drafts autosave locally while typing and return when the editor is reopened on the same device; successful saves clear the local draft.
 - [x] Phase 30 reliable room setup: room creation and initial host membership now use one authorized database operation, including organization permission checks.
+- [x] Phase 31 team identity in rooms and live sessions: member profile photos and display names appear in room lists and the live session roster, with role initials when no photo is set.
 
 The authentication, song, room, invitation, session, organization, and platform administration screens use real Supabase calls and report setup errors when environment variables are missing. Apply all ordered migrations, deploy the invitation, platform admin, and account deactivation functions, and configure Supabase Auth redirect URLs before using them. Live end-to-end workflows, SQL policy review, private Realtime authorization, and multiple-device synchronization remain pending a configured Supabase project.
 

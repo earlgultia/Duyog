@@ -492,9 +492,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .detail-content,.detail-section-title,.detail-section-list,.detail-section-card { min-width:0; max-width:100%; }
   .detail-section-list { width:100%; }
   .detail-section-card { width:100%; overflow:hidden; padding:14px 12px; }
-  .detail-section-card .chordpro-preview { display:block; width:100%; min-width:0; max-width:100%; overflow-x:hidden; }
-  .detail-section-card .chordpro-line { display:flex; flex-wrap:wrap; width:100%; min-width:0; max-width:100%; white-space:normal; }
-  .detail-section-card .chordpro-segment { flex:0 1 auto; min-width:0; max-width:100%; white-space:normal; }
-  .detail-section-card .chordpro-lyric { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  .detail-section-card .chordpro-preview { display:block; width:100%; min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-x:contain; }
+  .detail-section-card .chordpro-line { display:flex; flex-wrap:nowrap; width:max-content; min-width:100%; max-width:none; white-space:pre; }
+  .detail-section-card .chordpro-segment { flex:0 0 auto; min-width:0; max-width:none; white-space:pre; }
+  .detail-section-card .chordpro-lyric { min-width:0; max-width:none; white-space:pre; overflow-wrap:normal; }
 }
 

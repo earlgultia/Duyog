@@ -39,6 +39,6 @@ export function PwaStatus() {
   if (online && !needRefresh) return null
   return <aside className="pwa-status" role="status">
     <span>{needRefresh ? 'A DUYOG update is ready.' : 'You are offline. Cached app files are available; live rooms need a connection.'}</span>
-    {needRefresh && <button className="button button-secondary" onClick={() => void updateServiceWorker(true)}>Update now</button>}
+    {needRefresh && <button className="button button-primary pwa-update-button" onClick={() => void updateServiceWorker(true)}>Update now</button>}
   </aside>
 }

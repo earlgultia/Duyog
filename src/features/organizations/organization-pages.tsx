@@ -17,18 +17,34 @@ function OrgTopbar({ organizationName }: { organizationName?: string }) {
 function OrgError({ children }: { children: string }) { return <div className="song-error" role="alert">{children}</div> }
 
 export function OrganizationListPage() {
+  const { user } = useAuth()
   const [organizations, setOrganizations] = useState<Organization[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const load = useCallback(async () => {
+  const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to load organizations.'); setLoading(false); return }
-    setLoading(true); setError('')
+    if (showLoading) { setLoading(true); setError('') }
     const { data, error: fetchError } = await supabase.from('organizations').select('id,name,description,location,logo_url,created_at').order('created_at', { ascending: false })
     if (fetchError) setError(fetchError.message)
     else setOrganizations(data ?? [])
     setLoading(false)
   }, [])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    if (!supabase || !user?.id) return
+    const client = supabase
+    let realtimeReady = false
+    const refresh = () => { void load(false) }
+    const channel = client.channel(`organizations:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organizations' }, refresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [load, user?.id])
   return <main className="song-page"><OrgTopbar /><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> CHURCHES & TEAMS</p><h1>Organizations</h1><p className="song-subtitle">Share a song library and coordinate rooms with your organization.</p></div><ButtonLink to="/organizations/create" size="lg"><Plus size={16} /> New organization</ButtonLink></div>{error && <OrgError>{error}</OrgError>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading organizations...</div> : organizations.length ? <div className="room-grid">{organizations.map((organization) => <Link className="room-card org-card" key={organization.id} to={`/organizations/${organization.id}`}><div className="room-card-top"><span className="room-card-index">ORGANIZATION</span>{organization.logo_url ? <img className="org-card-logo" src={organization.logo_url} alt="" /> : <Building2 size={15} />}</div><h2>{organization.name}</h2><p>{organization.description || organization.location || 'Shared worship workspace'}</p><div className="room-card-bottom"><span>Open organization</span><ArrowUpRight size={15} /></div></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><Building2 size={21} /></span><h2>Start an organization.</h2><p>Bring your church's songs and worship rooms into one shared space.</p><ButtonLink to="/organizations/create"><Plus size={15} /> Create an organization</ButtonLink></div>}</div></main>
 }
 
@@ -123,9 +139,9 @@ export function OrganizationDetailPage() {
   const [deleting, setDeleting] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const load = useCallback(async () => {
+  const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to open this organization.'); setLoading(false); return }
-    setLoading(true); setError('')
+    if (showLoading) { setLoading(true); setError('') }
     const [{ data: org, error: orgError }, { data: memberRows, error: membersError }, { data: songRows, error: songsError }, { data: roomRows, error: roomsError }, { data: playlistRows, error: playlistsError }] = await Promise.all([
       supabase.from('organizations').select('id,owner_id,name,description,location,logo_url,created_at').eq('id', id).single(),
       supabase.from('organization_members').select('id,user_id,role,created_at').eq('organization_id', id).order('created_at'),
@@ -149,7 +165,25 @@ export function OrganizationDetailPage() {
     }
     setLoading(false)
   }, [id, user])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    if (!supabase || !id) return
+    const client = supabase
+    let realtimeReady = false
+    const refresh = () => { void load(false) }
+    const channel = client.channel(`organization-detail-members:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organizations', filter: `id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter: `organization_id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `organization_id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'playlist_templates', filter: `organization_id=eq.${id}` }, refresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [id, load])
   async function deleteOrganization() {
     if (!supabase || !organization || organization.owner_id !== user?.id || deleting) return
     const confirmed = window.confirm(`Delete "${organization.name}" permanently? Its members and shared playlist templates will be removed. Its songs and rooms will remain in DUYOG as personal items without an organization. This cannot be undone.`)
@@ -183,9 +217,9 @@ export function OrganizationMembersPage() {
   const [removingMemberId, setRemovingMemberId] = useState('')
   const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState('')
-  const load = useCallback(async () => {
+  const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to manage organization members.'); setLoading(false); return }
-    setLoading(true); setError('')
+    if (showLoading) { setLoading(true); setError('') }
     const [{ data: org, error: orgError }, { data, error: membersError }] = await Promise.all([
       supabase.from('organizations').select('id,owner_id,name,description,location').eq('id', id).single(),
       supabase.from('organization_members').select('id,user_id,role,created_at').eq('organization_id', id).order('created_at'),
@@ -201,7 +235,21 @@ export function OrganizationMembersPage() {
     }
     setLoading(false)
   }, [id, user])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    if (!supabase || !id) return
+    const client = supabase
+    let realtimeReady = false
+    const refresh = () => { void load(false) }
+    const channel = client.channel(`organization-members:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members' }, refresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [id, load])
   const normalizedQuery = memberQuery.trim().toLowerCase()
   const visibleMembers = members.filter((member) => {
     const matchesText = !normalizedQuery || `${member.display_name || ''} ${member.full_name || ''} ${member.role}`.toLowerCase().includes(normalizedQuery)

@@ -119,3 +119,83 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 76 session archive context: session history cards display the original service date, time, and location captured at session start, with fallback for sessions created before the snapshot migration.
 
 - [x] Phase 77 room session history routing: room activity opens host controls or review for the session host, and the member display or recap for other room members.
+
+- [x] Phase 78 live display preview: personal settings render the selected chord visibility, transposition, text size, and theme before saving.
+
+- [x] Phase 79 host keyboard controls: live session hosts and authorized co-hosts can move between slides with the left and right arrow keys; focused controls and text fields keep their normal behavior.
+
+- [x] Phase 80 concurrent live control recovery: when another authorized controller changes the presentation first, the host syncs the latest revision and retries the requested slide change once.
+
+- [x] Phase 81 live reconnect fallback: live screens poll only presentation state every 2.5 seconds while realtime is connecting or reconnecting, then stop polling after the channel reconnects.
+
+- [x] Phase 82 offline session handling: live screens show offline status, stop periodic network checks, and disable host presentation controls until connectivity returns.
+
+- [x] Phase 83 session participant departure updates: the next Supabase migration broadcasts live-session departures so member screens and host participant lists refresh immediately.
+
+- [x] Phase 84 configurable live auto-scroll: members can save a scroll speed from 10 to 80 pixels per second and see it applied in live displays.
+
+- [x] Phase 85 in-session scroll tuning: musicians can adjust saved auto-scroll speed from the live display controls on desktop and in the expanded mobile toolbar.
+
+- [x] Phase 86 system theme updates: live musician displays follow operating-system light and dark appearance changes while the session remains open.
+
+- [x] Phase 87 live preference save ordering: fast repeated display adjustments serialize their database writes to preserve the latest setting and only roll back the current change on failure.
+
+- [x] Phase 88 orientation feedback: live displays report unsupported or denied screen-orientation locks and safely handle browsers without the orientation API.
+
+- [x] Phase 89 staged auto-scroll migration compatibility: settings and live displays keep loading existing preferences when migration 033 has not been applied, using the default scroll speed.
+
+- [x] Phase 90 migration-aware speed controls: older Supabase schemas keep saving supported settings while auto-scroll speed controls stay disabled until migration 033 is applied.
+
+- [x] Phase 91 mobile playlist template naming: saving or renaming reusable sets uses an inline validated form instead of a browser prompt, keeping the room preparation flow inside the app.
+
+- [x] Phase 92 playlist save feedback: the room set editor distinguishes locally saved drafts, unsaved changes, active database saves, and a playlist confirmed in the room.
+
+- [x] Phase 93 room set transposition: every key override recalculates chords from the original song snapshot, changing keys repeatedly no longer compounds semitone shifts, and returning to the original key restores the exact saved chord text. Songs without an original key show a disabled selector until the source key is set.
+
+- [x] Phase 94 room session status sync: room pages subscribe to live session changes so other hosts and members see session starts and ends immediately, with a five-second polling fallback while realtime is unavailable.
+
+- [x] Phase 95 mobile session review templates: saving a completed set uses an inline, validated template name field instead of a browser prompt, with clear save and error feedback.
+
+- [x] Phase 96 session history sync: the session list refreshes immediately for new sessions and status changes, with request ordering to prevent older responses replacing newer history and polling as a realtime fallback.
+
+- [x] Phase 97 co-host session return: co-hosts reopening sessions from history return to the permission-aware session controller, while regular members still open the musician display.
+
+- [x] Phase 98 landing page details: the public home page explains the prepare-invite-lead flow, songbook and room features, organizations, live and projector presentation, mobile use, and common first-visit questions, with mobile-responsive sections and clear registration calls to action.
+
+- [x] Phase 99 room session history sync: room activity refreshes on session changes with a polling fallback, and room hosts or session-controlling co-hosts reopen the permission-aware controller.
+
+- [x] Phase 100 first workspace setup: new accounts see a responsive guided checklist for adding a song, creating a room, and inviting musicians, with completed steps reflected from workspace data.
+
+- [x] Phase 101 dashboard session handoff: recent session activity opens its own live view or ended-session recap, and co-hosts return to the permission-aware controller.
+
+- [x] Phase 102 invitation session handoff: accepted invitations detect new live sessions through Realtime with a polling fallback, and all active-room lookups consistently select the newest live or paused session.
+
+- [x] Phase 103 invitation session role handoff: accepted room invitations open the active session controller for room hosts and session-controlling co-hosts, while other members join the musician display.
+
+- [x] Phase 104 signup email recovery: the account-created screen can resend the confirmation email and shows pending, success, and provider error feedback while preserving the requested return path.
+
+- [x] Phase 105 sign-in confirmation recovery: login identifies unconfirmed email accounts and offers a fresh confirmation email without losing the requested destination.
+
+- [x] Phase 106 room membership updates: room invitation requests, room member management, and the room list refresh from membership changes through Realtime, with five-second polling when the channel is unavailable.
+
+- [x] Phase 107 live session member management: the host sidebar refreshes join requests and participant roles immediately from room membership changes, retaining periodic refresh when Realtime cannot connect.
+
+- [x] Phase 108 organization membership freshness: organization lists, detail summaries, and member management refresh immediately when organization access or roles change, with polling fallback.
+
+- [x] Phase 109 organization content freshness: organization pages refresh their shared songs, rooms, playlist templates, and organization details from Realtime events.
+
+- [x] Phase 110 song library freshness: open song libraries receive song metadata, soft-delete, restore, and favorite changes through Realtime, with polling fallback.
+
+- [x] Phase 111 song detail freshness: open song details refresh metadata, lyric and chord sections, and favorite state through Realtime with polling fallback.
+
+- [x] Phase 112 service calendar freshness: schedule and room membership changes refresh the open calendar and agenda through Realtime without resetting the selected month, with polling fallback.
+
+- [x] Phase 113 calendar export details: dashboard and monthly calendar exports preserve service times as timed events, include service locations in a dedicated calendar field, and keep services without a time as all-day events.
+
+- [x] Phase 114 room request decisions: hosts and member managers can approve or decline pending room access requests, with per-row saving feedback and immediate member-list refresh.
+
+- [x] Phase 115 room request retry: members can resubmit a declined room access request from the Rooms page, where it returns to pending and still requires host or manager approval.
+
+- [x] Phase 116 end-to-end workspace checklist: setup progress follows song creation, room creation, saved room sets, joined musicians, and live sessions, with direct links to the next step and background loading after the dashboard opens.
+
+- [x] Phase 117 invitation-page retry: requesters can resend a declined room request directly from the open invitation page, with pending state returning to the same live approval updates.

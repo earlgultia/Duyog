@@ -57,6 +57,10 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [googlePending, setGooglePending] = useState(false)
+  const [needsConfirmation, setNeedsConfirmation] = useState(false)
+  const [resendingConfirmation, setResendingConfirmation] = useState(false)
+  const [confirmationMessage, setConfirmationMessage] = useState('')
+  const [confirmationError, setConfirmationError] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('')
@@ -66,8 +70,28 @@ export function LoginPage() {
     setPending(true)
     const { error: authError } = await supabase.auth.signInWithPassword(parsed.data)
     setPending(false)
-    if (authError) { setError(authError.message); return }
+    if (authError) {
+      const emailNotConfirmed = authError.code === 'email_not_confirmed' || authError.message.toLowerCase().includes('email not confirmed')
+      setNeedsConfirmation(emailNotConfirmed)
+      setError(emailNotConfirmed ? 'Confirm your email before signing in. You can request a fresh link below.' : authError.message)
+      return
+    }
     navigate(next, { replace: true })
+  }
+
+  async function resendConfirmation() {
+    const parsed = emailSchema.safeParse(email)
+    if (!parsed.success) { setConfirmationError('Enter the email address used to create your account.'); return }
+    if (!supabase || resendingConfirmation) return
+    setResendingConfirmation(true); setConfirmationMessage(''); setConfirmationError('')
+    const { error: resendError } = await supabase.auth.resend({
+      type: 'signup',
+      email: parsed.data,
+      options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
+    })
+    setResendingConfirmation(false)
+    if (resendError) setConfirmationError(resendError.message)
+    else setConfirmationMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
   }
 
   async function continueWithGoogle() {
@@ -81,7 +105,7 @@ export function LoginPage() {
     if (oauthError) { setGooglePending(false); setError(oauthError.message) }
   }
 
-  return <AuthFrame><section className="login-card"><Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link><AuthHeading eyebrow="WELCOME BACK" title="Good to have you back.">Sign in to pick up where your team left off.</AuthHeading><form className="auth-form" onSubmit={submit} noValidate><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></Field><Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></Field><div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>{error && <AuthNotice kind="error">{error}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending || googlePending}>{pending ? <LoaderCircle className="spin" size={16} /> : null} Sign in <ArrowUpRight size={16} /></button><p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p></form><div className="oauth-divider"><span>OR</span></div><button className="button button-google" onClick={() => void continueWithGoogle()} disabled={pending || googlePending}>{googlePending ? <LoaderCircle className="spin" size={17} /> : <GoogleMark />} Continue with Google</button><p className="auth-switch">New to Duyog? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p></section></AuthFrame>
+  return <AuthFrame><section className="login-card"><Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link><AuthHeading eyebrow="WELCOME BACK" title="Good to have you back.">Sign in to pick up where your team left off.</AuthHeading><form className="auth-form" onSubmit={submit} noValidate><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setNeedsConfirmation(false); setConfirmationMessage(''); setConfirmationError('') }} placeholder="you@example.com" /></Field><Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></Field><div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>{error && <AuthNotice kind="error">{error}</AuthNotice>}{needsConfirmation && <div className="login-confirmation-recovery"><button type="button" className="button button-secondary" disabled={resendingConfirmation} onClick={() => void resendConfirmation()}>{resendingConfirmation && <LoaderCircle className="spin" size={14} />} {resendingConfirmation ? 'Sending confirmation...' : 'Resend confirmation email'}</button>{confirmationError && <AuthNotice kind="error">{confirmationError}</AuthNotice>}{confirmationMessage && <AuthNotice kind="success">{confirmationMessage}</AuthNotice>}</div>}<button className="button button-primary auth-submit" disabled={pending || googlePending}>{pending ? <LoaderCircle className="spin" size={16} /> : null} Sign in <ArrowUpRight size={16} /></button><p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p></form><div className="oauth-divider"><span>OR</span></div><button className="button button-google" onClick={() => void continueWithGoogle()} disabled={pending || googlePending}>{googlePending ? <LoaderCircle className="spin" size={17} /> : <GoogleMark />} Continue with Google</button><p className="auth-switch">New to Duyog? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p></section></AuthFrame>
 }
 
 function GoogleMark() {
@@ -112,6 +136,9 @@ export function RegisterPage() {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [needsEmail, setNeedsEmail] = useState(false)
+  const [resendingConfirmation, setResendingConfirmation] = useState(false)
+  const [resendMessage, setResendMessage] = useState('')
+  const [resendError, setResendError] = useState('')
   function change(field: keyof typeof values, value: string) { setValues((current) => ({ ...current, [field]: value })) }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -131,7 +158,20 @@ export function RegisterPage() {
     else setNeedsEmail(true)
   }
 
-  if (needsEmail) return <AuthFrame eyebrow="ONE LAST STEP"><div className="auth-back"><ArrowLeft size={15} /> ACCOUNT CREATED</div><AuthHeading eyebrow="CHECK YOUR INBOX" title="Verify your email.">We sent a confirmation link to <strong>{values.email}</strong>. Open it to finish creating your Duyog account.</AuthHeading><div className="email-confirmation-next-step"><AuthNotice kind="info">After confirming, return here and sign in. Your invitation link will still be waiting.</AuthNotice><ButtonLink className="email-confirmation-login" to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} size="lg">Continue to sign in</ButtonLink></div></AuthFrame>
+  async function resendConfirmation() {
+    if (!supabase || resendingConfirmation) return
+    setResendingConfirmation(true); setResendMessage(''); setResendError('')
+    const { error: resendError } = await supabase.auth.resend({
+      type: 'signup',
+      email: values.email,
+      options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
+    })
+    setResendingConfirmation(false)
+    if (resendError) setResendError(resendError.message)
+    else setResendMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
+  }
+
+  if (needsEmail) return <AuthFrame eyebrow="ONE LAST STEP"><div className="auth-back"><ArrowLeft size={15} /> ACCOUNT CREATED</div><AuthHeading eyebrow="CHECK YOUR INBOX" title="Verify your email.">We sent a confirmation link to <strong>{values.email}</strong>. Open it to finish creating your Duyog account.</AuthHeading><div className="email-confirmation-next-step"><AuthNotice kind="info">After confirming, return here and sign in. Your invitation link will still be waiting.</AuthNotice>{resendError && <AuthNotice kind="error">{resendError}</AuthNotice>}{resendMessage && <AuthNotice kind="success">{resendMessage}</AuthNotice>}<button className="button button-secondary email-resend-button" type="button" disabled={resendingConfirmation} onClick={() => void resendConfirmation()}>{resendingConfirmation && <LoaderCircle className="spin" size={15} />} {resendingConfirmation ? 'Sending confirmation...' : 'Resend confirmation email'}</button><ButtonLink className="email-confirmation-login" to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} size="lg">Continue to sign in</ButtonLink></div></AuthFrame>
 
   return <AuthFrame eyebrow="MAKE MUSIC TOGETHER"><section className="login-card register-card"><Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link><AuthHeading eyebrow="YOUR TEAM STARTS HERE" title="Create your account.">Join your team with a profile that feels like you.</AuthHeading><form className="auth-form register-form" onSubmit={submit} noValidate><div className="form-grid"><Field label="Full name"><input autoComplete="name" value={values.fullName} onChange={(event) => change('fullName', event.target.value)} placeholder="Your full name" /></Field><Field label="Display name"><input autoComplete="nickname" value={values.displayName} onChange={(event) => change('displayName', event.target.value)} placeholder="Name your team sees" /></Field></div><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={values.email} onChange={(event) => change('email', event.target.value)} placeholder="you@example.com" /></Field><Field label="Instrument or ministry role"><select value={values.instrumentRole} onChange={(event) => change('instrumentRole', event.target.value)}><option value="">Choose your role</option>{instruments.map((instrument) => <option key={instrument} value={instrument}>{instrument}</option>)}</select></Field><div className="form-grid"><Field label="Password"><PasswordInput autoComplete="new-password" value={values.password} onChange={(event) => change('password', event.target.value)} placeholder="At least 8 characters" /></Field><Field label="Confirm password"><PasswordInput autoComplete="new-password" value={values.confirmPassword} onChange={(event) => change('confirmPassword', event.target.value)} placeholder="Enter it again" /></Field></div>{error && <AuthNotice kind="error">{error}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending}>{pending ? <LoaderCircle className="spin" size={16} /> : null} Create account <ArrowUpRight size={16} /></button><p className="auth-legal">By creating an account, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p></form><p className="auth-switch">Already have an account? <Link to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Sign in</Link></p></section></AuthFrame>
 }

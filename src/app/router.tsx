@@ -1,6 +1,6 @@
 import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
-import { ArrowLeft, ArrowUpRight, Building2, Guitar, House, Music2, Radio, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Building2, Guitar, House, MonitorPlay, Music2, Radio, RefreshCw, Smartphone, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../components/ui/button'
 import { AppShell } from '../components/shared/app-shell'
 import { PwaStatus } from '../components/shared/pwa-status'
@@ -49,7 +49,7 @@ function HomePage() {
     <main className="landing-page">
       <header className="landing-nav">
         <Link className="brand" to="/" aria-label="DUYOG home"><img className="landing-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link>
-        <div className="landing-nav-links"><a href="#how-it-works">How it works</a><InstallAppButton /><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
+        <div className="landing-nav-links"><a href="#how-it-works">How it works</a><a href="#features">Features</a><InstallAppButton /><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="hero-section">
         <div className="hero-copy">
@@ -66,21 +66,49 @@ function HomePage() {
           <div className="song-card card-front"><span className="card-kicker">NOW PLAYING · 01</span><span className="card-title">Goodness of God</span><span className="card-meta">Bethel Music <span>·</span> A</span><div className="song-rule" /><div className="lyric-preview"><span>[A]</span> I love You, Lord<br />Oh, Your mercy never fails me</div><div className="card-footer"><span><span className="live-pulse" /> EVERYONE IN SYNC</span><span>01 / 08</span></div></div>
           <div className="device-chip chip-one"><span className="avatar avatar-green">M</span><span><b>Marcus</b><small>Lead guitar</small></span><span className="sync-check">✓</span></div>
           <div className="device-chip chip-two"><span className="avatar avatar-orange">J</span><span><b>Janelle</b><small>Keys</small></span><span className="sync-check">✓</span></div>
-          <div className="art-label art-label-bottom"><span className="signal-bars">▂▄▆</span> ONE SHARED MOMENT</div>
+          <div className="art-label art-label-bottom"><span className="signal-bars">▂▃▅</span> ONE SHARED MOMENT</div>
           <div className="art-cross">✳</div>
         </div>
       </section>
-      <section className="value-strip" id="how-it-works">
+      <section className="value-strip">
         <div className="value-intro"><span>LESS LOOKING AROUND.</span><span>MORE PLAYING TOGETHER.</span></div>
         <div className="value-item"><span className="value-icon"><Music2 size={19} /></span><div><b>One songbook</b><small>Lyrics and chords, organized your way.</small></div></div>
         <div className="value-item"><span className="value-icon"><Radio size={19} /></span><div><b>In step, live</b><small>The leader moves. Everyone follows.</small></div></div>
         <div className="value-item"><span className="value-icon"><UsersRound size={19} /></span><div><b>Your whole team</b><small>Made for every role on the platform.</small></div></div>
       </section>
+      <section className="landing-flow" id="how-it-works">
+        <div className="landing-section-heading"><p className="eyebrow"><span className="eyebrow-dot" /> A SIMPLE SERVICE FLOW</p><h2>From first chord<br />to <em>one shared moment.</em></h2><p>Prepare the music before the gathering, then lead the set without losing the team between songs.</p></div>
+        <div className="landing-flow-steps">
+          <article><span className="landing-step-number">01</span><BookOpen size={19} /><h3>Prepare your set</h3><p>Build a song library with lyrics, chords, sections, and song details. Arrange a room playlist and choose a service key for each song.</p></article>
+          <article><span className="landing-step-number">02</span><UsersRound size={19} /><h3>Bring your team in</h3><p>Invite musicians to a worship room with a link or QR code. Keep room membership and organization collaboration clear for your team.</p></article>
+          <article><span className="landing-step-number">03</span><Radio size={19} /><h3>Lead it together</h3><p>Start a live session and move through songs and sections. Musicians follow on their phones while a projector can show the current slide.</p></article>
+        </div>
+      </section>
+      <section className="landing-features" id="features">
+        <div className="landing-section-heading landing-features-heading"><p className="eyebrow"><span className="eyebrow-dot" /> MADE FOR THE DETAILS</p><h2>Everything around<br />the <em>song matters.</em></h2><p>Keep the preparation, people, and presentation connected in one workspace.</p></div>
+        <div className="landing-feature-grid">
+          <article><span className="landing-feature-icon"><Music2 size={18} /></span><div><h3>Song library</h3><p>Store lyrics and ChordPro sections, find songs quickly, and keep favorites close for the next set.</p></div></article>
+          <article><span className="landing-feature-icon"><RefreshCw size={18} /></span><div><h3>Flexible keys</h3><p>Transpose a room song for the service while preserving the original songbook version.</p></div></article>
+          <article><span className="landing-feature-icon"><UsersRound size={18} /></span><div><h3>Rooms and roles</h3><p>Prepare playlists, manage member requests, and give co-hosts the permissions they need.</p></div></article>
+          <article><span className="landing-feature-icon"><Building2 size={18} /></span><div><h3>Organizations</h3><p>Share songs and reusable sets with your organization and coordinate worship rooms together.</p></div></article>
+          <article><span className="landing-feature-icon"><MonitorPlay size={18} /></span><div><h3>Live presentation</h3><p>Keep every display on the current song and section, with a separate projector view for the room.</p></div></article>
+          <article><span className="landing-feature-icon"><Smartphone size={18} /></span><div><h3>Ready for mobile</h3><p>Use Duyog in a mobile browser or install it as a PWA on supported phones and devices.</p></div></article>
+        </div>
+      </section>
+      <section className="landing-faq">
+        <div className="landing-section-heading"><p className="eyebrow"><span className="eyebrow-dot" /> GOOD TO KNOW</p><h2>A few helpful<br /><em>answers.</em></h2></div>
+        <div className="landing-faq-list">
+          <article><h3>Who is Duyog for?</h3><p>Worship leaders, musicians, and teams who want one shared place to prepare songs and follow a live service.</p></article>
+          <article><h3>Can each musician personalize their display?</h3><p>Yes. Members can set their own chord visibility, transpose amount, text size, theme, and scrolling preferences.</p></article>
+          <article><h3>Can I use Duyog on a phone?</h3><p>Yes. The workspace and live musician view are designed for mobile screens, and the landing page includes install guidance for supported devices.</p></article>
+          <article><h3>How do teams get started?</h3><p>Create an account, add songs to the library, make a room, and invite your team when the first set is ready.</p></article>
+        </div>
+      </section>
+      <section className="landing-cta"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR NEXT SERVICE STARTS HERE</span><h2>Make the next set<br />easier to lead.</h2><p>Bring the songs, the team, and the moment into step.</p><ButtonLink to="/register" size="lg">Create your workspace <ArrowRight size={16} /></ButtonLink></section>
       <footer className="landing-footer"><span>DUYOG <span className="footer-tagline">· Duyog sa Pagdayeg</span></span><span>For the team behind the song.</span><nav className="landing-footer-links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></nav></footer>
     </main>
   )
 }
-
 function FoundationPage({ title }: { title: string }) {
   return <AppShell><section className="foundation-page"><Link className="back-link" to="/"><ArrowLeft size={15} /> Back to home</Link><div className="foundation-mark"><Guitar size={23} /></div><p className="eyebrow">DUYOG FOUNDATION</p><h1>{title}</h1><p>This route is in place for the next implementation phase. No account or backend action is simulated here.</p><div className={`setup-status ${isSupabaseConfigured ? 'configured' : ''}`}><span />{isSupabaseConfigured ? 'Supabase environment values detected' : 'Supabase connection is not configured yet'}</div><ButtonLink to="/" variant="secondary">Return to DUYOG</ButtonLink></section></AppShell>
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronUp, CirclePlus, Copy, LoaderCircle, LockKeyhole, Music2, Plus, QrCode, Search, Share2, Trash2, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Check, ChevronDown, ChevronUp, CirclePlus, Copy, LoaderCircle, LockKeyhole, Music2, Plus, QrCode, Save, Search, Share2, Trash2, UsersRound, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { z } from 'zod'
 import { ButtonLink } from '../../components/ui/button'
@@ -10,7 +10,11 @@ import { keyTransposition, majorKeyOptions, minorKeyOptions, transposeChordPro }
 
 type RoomSummary = { id: string; owner_id?: string; name: string; description: string | null; visibility: string; require_approval: boolean; service_date?: string | null; service_time?: string | null; service_location?: string | null; archived_at?: string | null; updated_at: string; membershipStatus?: string | null }
 type SongChoice = { id: string; title: string; artist: string | null; original_key: string | null; bpm: number | null; genre: string | null; composer: string | null; time_signature: string | null; description: string | null; copyright_info: string | null }
-type SongSnapshot = SongChoice & { sections: Array<{ name: string; position: number; chordpro: string }> }
+type SongSectionSnapshot = { name: string; position: number; chordpro: string }
+type SongSnapshot = SongChoice & {
+  sections: SongSectionSnapshot[]
+  transpose_base?: { original_key: string | null; sections: SongSectionSnapshot[] }
+}
 type PlaylistItem = { source_song_id: string | null; snapshot: SongSnapshot }
 type CoHostPermissions = { manage_playlist: boolean; manage_invitations: boolean; manage_members: boolean; control_session: boolean; end_session: boolean }
 type RoomMember = { id: string; user_id: string; role: string; status: string; created_at: string; co_host_permissions: CoHostPermissions; display_name?: string | null; full_name?: string | null; instrument_role?: string | null; avatar_url?: string | null }
@@ -28,6 +32,7 @@ export function RoomListPage() {
   const [roomQuery, setRoomQuery] = useState('')
   const [serviceFilter, setServiceFilter] = useState<'all' | 'upcoming' | 'unscheduled'>('all')
   const [cancelingRequest, setCancelingRequest] = useState('')
+  const [retryingRequest, setRetryingRequest] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const load = useCallback(async (showLoading = true) => {
@@ -55,13 +60,31 @@ export function RoomListPage() {
     if (cancelError) setError(cancelError.message)
     else await load(false)
   }
+  async function retryRequest(room: RoomSummary) {
+    if (!supabase || !user?.id || room.membershipStatus !== 'revoked' || retryingRequest) return
+    setRetryingRequest(room.id); setError('')
+    try {
+      const { error: retryError } = await supabase.from('room_memberships').update({ status: 'pending' }).eq('room_id', room.id).eq('user_id', user.id).eq('status', 'revoked')
+      if (retryError) setError(retryError.message)
+      else setRooms((current) => current.map((item) => item.id === room.id ? { ...item, membershipStatus: 'pending' } : item))
+    } catch (retryError) {
+      setError(retryError instanceof Error ? retryError.message : 'Could not resend this room access request.')
+    } finally { setRetryingRequest('') }
+  }
   const pendingRooms = rooms.filter((room) => room.membershipStatus === 'pending' || room.membershipStatus === 'revoked')
-  const hasPendingRequests = pendingRooms.some((room) => room.membershipStatus === 'pending')
   useEffect(() => {
-    if (!hasPendingRequests) return
-    const timer = window.setInterval(() => { void load(false) }, 3000)
-    return () => window.clearInterval(timer)
-  }, [hasPendingRequests, load])
+    if (!supabase || !user?.id) return
+    const client = supabase
+    let realtimeReady = false
+    const channel = client.channel(`room-list-memberships:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships' }, () => { void load(false) })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; void load(false) }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) void load(false) }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [load, user?.id])
   const activeRooms = rooms.filter((room) => room.membershipStatus !== 'pending' && room.membershipStatus !== 'revoked')
   const today = new Date().toLocaleDateString('en-CA')
   const query = roomQuery.trim().toLowerCase()
@@ -70,7 +93,7 @@ export function RoomListPage() {
     const matchesService = serviceFilter === 'all' || (serviceFilter === 'upcoming' ? Boolean(room.service_date && room.service_date >= today) : !room.service_date)
     return matchesText && matchesService
   })
-  return <main className="song-page"><RoomTopbar><ButtonLink to="/rooms/create"><Plus size={15} /> New room</ButtonLink></RoomTopbar><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP TEAMS</p><h1>Rooms</h1><p className="song-subtitle">Set up a reusable space for your people and playlists.</p></div><ButtonLink to="/rooms/create" size="lg"><CirclePlus size={17} /> Create a room</ButtonLink></div>{!loading && activeRooms.length > 0 && <div className="room-library-tools"><label className="song-search"><Search size={15} /><input value={roomQuery} onChange={(event) => setRoomQuery(event.target.value)} placeholder="Search rooms" aria-label="Search rooms" /></label><label className="room-service-filter"><span>Service</span><select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value as typeof serviceFilter)}><option value="all">All rooms</option><option value="upcoming">Upcoming service</option><option value="unscheduled">No date set</option></select><ChevronDown size={14} /></label><span className="room-filter-count">{visibleRooms.length} of {activeRooms.length}</span></div>}{error && <RoomError message={error} />}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading rooms…</div> : <>{visibleRooms.length > 0 && <div className="room-grid">{visibleRooms.map((room, index) => <Link className="room-card" to={`/rooms/${room.id}`} key={room.id}><div className="room-card-top"><span className="room-card-index">ROOM / {String(index + 1).padStart(2, '0')}</span><span className="room-private"><LockKeyhole size={12} /> {room.visibility}</span></div><h2>{room.name}</h2><p>{room.description || 'A space for your worship team.'}</p><div className="room-card-bottom"><span>{room.service_date ? `Service ${new Date(`${room.service_date}T12:00:00`).toLocaleDateString()}` : room.require_approval ? 'Approval required' : 'Members may join'}{room.service_time ? ` · ${new Date(`1970-01-01T${room.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : ''}{room.service_location ? ` · ${room.service_location}` : ''}</span><ArrowUpRight size={16} /></div></Link>)}</div>}{activeRooms.length > 0 && visibleRooms.length === 0 && <div className="room-filter-empty"><b>No rooms match these filters.</b><span>Try another name or service date.</span></div>}{pendingRooms.length > 0 && <section className="pending-requests-panel room-pending-requests"><header><span>ROOM ACCESS REQUESTS</span><b>{pendingRooms.length}</b></header>{pendingRooms.map((room) => { const isPending = room.membershipStatus === 'pending'; return <article key={room.id}><div><b>{room.name}</b><small>{isPending ? 'Your request is waiting for host approval.' : 'The host declined your request.'}</small></div><span className={`member-status ${isPending ? 'status-pending' : ''}`}>{isPending ? 'Pending' : 'Declined'}</span>{isPending && <button className="button button-ghost pending-request-cancel" disabled={cancelingRequest === room.id} onClick={() => void cancelRequest(room)}>{cancelingRequest === room.id ? <LoaderCircle className="spin" size={13} /> : null}Cancel request</button>}</article> })}</section>}{!activeRooms.length && !pendingRooms.length && <div className="song-empty"><span className="empty-icon"><UsersRound size={21} /></span><h2>Your first room is waiting.</h2><p>Create a room to organize a team and prepare a worship set.</p><ButtonLink to="/rooms/create"><Plus size={15} /> Create a room</ButtonLink></div>}</>}</div></main>
+  return <main className="song-page"><RoomTopbar><ButtonLink to="/rooms/create"><Plus size={15} /> New room</ButtonLink></RoomTopbar><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP TEAMS</p><h1>Rooms</h1><p className="song-subtitle">Set up a reusable space for your people and playlists.</p></div><ButtonLink to="/rooms/create" size="lg"><CirclePlus size={17} /> Create a room</ButtonLink></div>{!loading && activeRooms.length > 0 && <div className="room-library-tools"><label className="song-search"><Search size={15} /><input value={roomQuery} onChange={(event) => setRoomQuery(event.target.value)} placeholder="Search rooms" aria-label="Search rooms" /></label><label className="room-service-filter"><span>Service</span><select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value as typeof serviceFilter)}><option value="all">All rooms</option><option value="upcoming">Upcoming service</option><option value="unscheduled">No date set</option></select><ChevronDown size={14} /></label><span className="room-filter-count">{visibleRooms.length} of {activeRooms.length}</span></div>}{error && <RoomError message={error} />}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading rooms…</div> : <>{visibleRooms.length > 0 && <div className="room-grid">{visibleRooms.map((room, index) => <Link className="room-card" to={`/rooms/${room.id}`} key={room.id}><div className="room-card-top"><span className="room-card-index">ROOM / {String(index + 1).padStart(2, '0')}</span><span className="room-private"><LockKeyhole size={12} /> {room.visibility}</span></div><h2>{room.name}</h2><p>{room.description || 'A space for your worship team.'}</p><div className="room-card-bottom"><span>{room.service_date ? `Service ${new Date(`${room.service_date}T12:00:00`).toLocaleDateString()}` : room.require_approval ? 'Approval required' : 'Members may join'}{room.service_time ? ` · ${new Date(`1970-01-01T${room.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : ''}{room.service_location ? ` · ${room.service_location}` : ''}</span><ArrowUpRight size={16} /></div></Link>)}</div>}{activeRooms.length > 0 && visibleRooms.length === 0 && <div className="room-filter-empty"><b>No rooms match these filters.</b><span>Try another name or service date.</span></div>}{pendingRooms.length > 0 && <section className="pending-requests-panel room-pending-requests"><header><span>ROOM ACCESS REQUESTS</span><b>{pendingRooms.length}</b></header>{pendingRooms.map((room) => { const isPending = room.membershipStatus === 'pending'; return <article key={room.id}><div><b>{room.name}</b><small>{isPending ? 'Your request is waiting for host approval.' : 'The host declined your request.'}</small></div><span className={`member-status ${isPending ? 'status-pending' : ''}`}>{isPending ? 'Pending' : 'Declined'}</span>{isPending ? <button className="button button-ghost pending-request-cancel" disabled={cancelingRequest === room.id} onClick={() => void cancelRequest(room)}>{cancelingRequest === room.id ? <LoaderCircle className="spin" size={13} /> : null}Cancel request</button> : <button className="button button-ghost pending-request-cancel" disabled={retryingRequest === room.id} onClick={() => void retryRequest(room)}>{retryingRequest === room.id ? <LoaderCircle className="spin" size={13} /> : null}{retryingRequest === room.id ? 'Sending…' : 'Request again'}</button>}</article> })}</section>}{!activeRooms.length && !pendingRooms.length && <div className="song-empty"><span className="empty-icon"><UsersRound size={21} /></span><h2>Your first room is waiting.</h2><p>Create a room to organize a team and prepare a worship set.</p><ButtonLink to="/rooms/create"><Plus size={15} /> Create a room</ButtonLink></div>}</>}</div></main>
 }
 
 export function ArchivedRoomsPage() {
@@ -229,24 +252,38 @@ type RoomSessionHistoryItem = { id: string; host_id: string; title: string | nul
 function RoomSessionHistoryPanel({ roomId }: { roomId: string }) {
   const { user } = useAuth()
   const [sessions, setSessions] = useState<RoomSessionHistoryItem[]>([])
+  const [canControlSession, setCanControlSession] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   useEffect(() => {
+    if (!supabase) { setError('Connect Supabase to view room sessions.'); setLoading(false); return }
+    const client = supabase
     let alive = true
-    async function load() {
-      if (!supabase) { setError('Connect Supabase to view room sessions.'); setLoading(false); return }
-      const { data, error: loadError } = await supabase.from('room_sessions').select('id,host_id,title,status,started_at,ended_at').eq('room_id', roomId).order('started_at', { ascending: false }).limit(12)
+    let realtimeReady = false
+    const load = async () => {
+      const [{ data, error: loadError }, { data: membership }, { data: room }] = await Promise.all([
+        client.from('room_sessions').select('id,host_id,title,status,started_at,ended_at').eq('room_id', roomId).order('started_at', { ascending: false }).limit(12),
+        user ? client.from('room_memberships').select('role,co_host_permissions').eq('room_id', roomId).eq('user_id', user.id).eq('status', 'active').maybeSingle() : Promise.resolve({ data: null }),
+        client.from('rooms').select('owner_id').eq('id', roomId).maybeSingle(),
+      ])
       if (!alive) return
       if (loadError) setError(loadError.message)
-      else setSessions(data ?? [])
+      else { setSessions(data ?? []); setError('') }
+      setCanControlSession(Boolean(room?.owner_id === user?.id || membership?.role === 'host' || (membership?.role === 'co_host' && membership.co_host_permissions?.control_session)))
       setLoading(false)
     }
     void load()
-    return () => { alive = false }
-  }, [roomId])
-  return <section className="room-session-history"><header><div><span className="panel-step">ROOM ACTIVITY</span><h2>Session history</h2></div><span>{sessions.length} recent</span></header>{error ? <small role="alert">{error}</small> : loading ? <small>Loading sessions…</small> : sessions.length ? <ul>{sessions.map((session) => { const isHost = session.host_id === user?.id; const destination = `/sessions/${session.id}/${isHost ? 'host' : 'display'}`; const action = session.status === 'ended' ? (isHost ? 'Review session' : 'View recap') : (isHost ? 'Open controls' : 'Open display'); return <li key={session.id}><span className={`session-status status-${session.status}`}>{session.status.toUpperCase()}</span><div><b>{session.title || 'Worship session'}</b><small>{new Date(session.started_at).toLocaleString()}{session.ended_at ? ` · ended ${new Date(session.ended_at).toLocaleTimeString()}` : ''}</small></div><Link className="button button-ghost" to={destination}>{action} <ArrowUpRight size={13} /></Link></li> })}</ul> : <p>No live sessions have been held in this room yet.</p>}</section>
+    const channel = client.channel(`room-history:${roomId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${roomId}` }, () => { void load() })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; void load() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) void load() }, 5000)
+    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [roomId, user])
+  return <section className="room-session-history"><header><div><span className="panel-step">ROOM ACTIVITY</span><h2>Session history</h2></div><span>{sessions.length} recent</span></header>{error ? <small role="alert">{error}</small> : loading ? <small>Loading sessions…</small> : sessions.length ? <ul>{sessions.map((session) => { const canOpenController = session.host_id === user?.id || canControlSession; const destination = `/sessions/${session.id}/${canOpenController ? 'host' : 'display'}`; const action = session.status === 'ended' ? (canOpenController ? 'Review session' : 'View recap') : (canOpenController ? 'Open controls' : 'Open display'); return <li key={session.id}><span className={`session-status status-${session.status}`}>{session.status.toUpperCase()}</span><div><b>{session.title || 'Worship session'}</b><small>{new Date(session.started_at).toLocaleString()}{session.ended_at ? ` · ended ${new Date(session.ended_at).toLocaleTimeString()}` : ''}</small></div><Link className="button button-ghost" to={destination}>{action} <ArrowUpRight size={13} /></Link></li> })}</ul> : <p>No live sessions have been held in this room yet.</p>}</section>
 }
-
 export function RoomDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
@@ -268,7 +305,7 @@ export function RoomDetailPage() {
       supabase.from('rooms').select('id,owner_id,name,description,visibility,require_approval,service_date,service_time,service_location,updated_at').eq('id', id).single(),
       supabase.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at'),
       supabase.from('room_songs').select('id,position,snapshot').eq('room_id', id).order('position'),
-      supabase.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).maybeSingle(),
+      supabase.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle(),
     ])
     if (roomError || membersError || songsError || liveSessionError || !roomData) setError(roomError?.message ?? membersError?.message ?? songsError?.message ?? liveSessionError?.message ?? 'Room could not be found.')
     else {
@@ -287,13 +324,21 @@ export function RoomDetailPage() {
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     if (!supabase || !id) return
+    const client = supabase
     let alive = true
+    let realtimeReady = false
     const refreshActiveSession = async () => {
-      const { data } = await supabase!.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).maybeSingle()
+      const { data } = await client.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
       if (alive) setActiveSession(data)
     }
-    const timer = window.setInterval(() => { void refreshActiveSession() }, 5000)
-    return () => { alive = false; window.clearInterval(timer) }
+    const channel = client.channel(`room-session-status:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${id}` }, () => { void refreshActiveSession() })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; void refreshActiveSession() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) void refreshActiveSession() }, 5000)
+    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
   }, [id])
   async function startSession() {
     if (!supabase || !room || startingSession) return
@@ -307,7 +352,7 @@ export function RoomDetailPage() {
     try {
       const { data: sessionId, error: startError } = await supabase.rpc('start_room_session', { p_room_id: id, p_title: sessionTitle.trim() || room.name })
       if (sessionId && !startError) { navigate(`/sessions/${sessionId}/host`); return }
-      const { data: active } = await supabase.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).maybeSingle()
+      const { data: active } = await supabase.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
       if (active) {
         setActiveSession(active)
         navigate(`/sessions/${active.id}/${canControl ? 'host' : 'display'}`)
@@ -417,6 +462,7 @@ export function RoomPlaylistPage() {
     return () => window.clearTimeout(timeout)
   }, [draftKey, draftReady, items, loading])
   const matches = library.filter((song) => `${song.title} ${song.artist ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const playlistMatchesSaved = JSON.stringify(items) === savedItems.current
 
   async function addSong(song: SongChoice) {
     if (!supabase) return
@@ -429,12 +475,30 @@ export function RoomPlaylistPage() {
   function changeItemKey(index: number, nextKey: string) {
     setItems((current) => current.map((item, itemIndex) => {
       if (itemIndex !== index) return item
-      const currentKey = item.snapshot.original_key ?? ''
-      const semitones = currentKey ? keyTransposition(currentKey, nextKey) : null
-      const sections = semitones !== null && currentKey !== nextKey
-        ? item.snapshot.sections.map((section) => ({ ...section, chordpro: transposeChordPro(section.chordpro, semitones, nextKey.includes('b')) }))
-        : item.snapshot.sections
-      return { ...item, snapshot: { ...item.snapshot, original_key: nextKey || null, sections } }
+      const base = item.snapshot.transpose_base ?? {
+        original_key: item.snapshot.original_key,
+        sections: item.snapshot.sections,
+      }
+      if (!base.original_key) return item
+      if (!nextKey || nextKey === base.original_key) {
+        const snapshot = { ...item.snapshot }
+        delete snapshot.transpose_base
+        return { ...item, snapshot: { ...snapshot, original_key: base.original_key, sections: base.sections } }
+      }
+      const semitones = keyTransposition(base.original_key, nextKey)
+      if (semitones === null) return item
+      return {
+        ...item,
+        snapshot: {
+          ...item.snapshot,
+          transpose_base: base,
+          original_key: nextKey,
+          sections: base.sections.map((section) => ({
+            ...section,
+            chordpro: transposeChordPro(section.chordpro, semitones, nextKey.includes('b')),
+          })),
+        },
+      }
     }))
   }
   async function savePlaylist() {
@@ -451,7 +515,7 @@ export function RoomPlaylistPage() {
   }
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading playlist…</div>
-  return <main className="song-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Done</Link></RoomTopbar><div className="song-content playlist-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName || 'Room'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><div className="playlist-heading"><div><h1>Build the set.</h1><p className="song-subtitle">Every item saves a snapshot of the song and its sections.</p></div><button className="button button-primary" onClick={() => void savePlaylist()} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : null} Save playlist <ArrowUpRight size={15} /></button></div><p className="playlist-draft-status" aria-live="polite">{draftSaved ? 'Working set saved on this device.' : 'Your working set autosaves on this device.'}</p>{error && <RoomError message={error} />}<SavedPlaylistControls roomName={roomName} organizationId={roomOrganizationId} userId={user?.id} items={items} onApply={setItems} /><div className="playlist-editor-grid"><section className="room-overview-panel playlist-current"><header><div><span className="panel-step">01</span><h2>Set order <span>{items.length}</span></h2></div></header>{items.length ? <ol className="playlist-items">{items.map((item, index) => <li key={`${item.source_song_id ?? 'song'}-${index}`}><span className="playlist-position">{String(index + 1).padStart(2, '0')}</span><div className="playlist-item-copy"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Artist not listed'} · {item.snapshot.sections.length} sections</small></div><div className="playlist-item-controls"><label className="playlist-key-control"><span className="sr-only">Song key</span><select value={item.snapshot.original_key ?? ""} onChange={(event) => changeItemKey(index, event.target.value)} aria-label="Song key"><option value="">Choose key</option>{item.snapshot.original_key && ![...majorKeyOptions, ...minorKeyOptions].includes(item.snapshot.original_key) && <option value={item.snapshot.original_key}>{item.snapshot.original_key}</option>}<optgroup label="Major">{majorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select></label><button type="button" aria-label="Move song up" disabled={index === 0} onClick={() => moveItem(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move song down" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ChevronDown size={15} /></button><button type="button" aria-label="Remove song from playlist" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add library songs to start this set.</span></div>}</section><section className="room-overview-panel playlist-library"><header><div><span className="panel-step">02</span><h2>Song library</h2></div></header><label className="playlist-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search songs" /></label><div className="playlist-song-choices">{matches.length ? matches.map((song) => <div className="playlist-song-choice" key={song.id}><span className="choice-note"><Music2 size={15} /></span><div><b>{song.title}</b><small>{song.artist || 'Artist not listed'}{song.original_key ? ` · ${song.original_key}` : ''}</small></div><button type="button" aria-label={`Add ${song.title} to playlist`} onClick={() => void addSong(song)}><Plus size={15} /></button></div>) : <p className="playlist-no-results">No matching library songs.</p>}</div></section></div><div className="playlist-snapshot-note"><LockKeyhole size={15} /><p><b>Prepared songs are snapshots.</b><span>Changes to the original library song won’t alter this room’s saved set.</span></p></div></div></main>
+  return <main className="song-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Done</Link></RoomTopbar><div className="song-content playlist-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName || 'Room'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><div className="playlist-heading"><div><h1>Build the set.</h1><p className="song-subtitle">Every item saves a snapshot of the song and its sections.</p></div><button className="button button-primary" onClick={() => void savePlaylist()} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : null} Save playlist <ArrowUpRight size={15} /></button></div><p className="playlist-draft-status" aria-live="polite">{saving ? 'Saving playlist to the room...' : playlistMatchesSaved && !draftSaved ? 'Playlist saved to the room and ready for a live session.' : draftSaved ? 'Draft saved on this device. Save the playlist to update the room.' : 'Unsaved changes. Saving a recovery draft on this device...'}</p>{error && <RoomError message={error} />}<SavedPlaylistControls roomName={roomName} organizationId={roomOrganizationId} userId={user?.id} items={items} onApply={setItems} /><div className="playlist-editor-grid"><section className="room-overview-panel playlist-current"><header><div><span className="panel-step">01</span><h2>Set order <span>{items.length}</span></h2></div></header>{items.length ? <ol className="playlist-items">{items.map((item, index) => <li key={`${item.source_song_id ?? 'song'}-${index}`}><span className="playlist-position">{String(index + 1).padStart(2, '0')}</span><div className="playlist-item-copy"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Artist not listed'} · {item.snapshot.sections.length} sections</small></div><div className="playlist-item-controls"><label className="playlist-key-control" title={item.snapshot.transpose_base?.original_key || item.snapshot.original_key ? undefined : "Set the song original key in the Song Library before transposing it."}><span className="sr-only">Song key</span><select disabled={!item.snapshot.transpose_base?.original_key && !item.snapshot.original_key} value={item.snapshot.original_key ?? ""} onChange={(event) => changeItemKey(index, event.target.value)} aria-label="Song key"><option value="">Choose key</option>{item.snapshot.original_key && ![...majorKeyOptions, ...minorKeyOptions].includes(item.snapshot.original_key) && <option value={item.snapshot.original_key}>{item.snapshot.original_key}</option>}<optgroup label="Major">{majorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select></label><button type="button" aria-label="Move song up" disabled={index === 0} onClick={() => moveItem(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move song down" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ChevronDown size={15} /></button><button type="button" aria-label="Remove song from playlist" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add library songs to start this set.</span></div>}</section><section className="room-overview-panel playlist-library"><header><div><span className="panel-step">02</span><h2>Song library</h2></div></header><label className="playlist-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search songs" /></label><div className="playlist-song-choices">{matches.length ? matches.map((song) => <div className="playlist-song-choice" key={song.id}><span className="choice-note"><Music2 size={15} /></span><div><b>{song.title}</b><small>{song.artist || 'Artist not listed'}{song.original_key ? ` · ${song.original_key}` : ''}</small></div><button type="button" aria-label={`Add ${song.title} to playlist`} onClick={() => void addSong(song)}><Plus size={15} /></button></div>) : <p className="playlist-no-results">No matching library songs.</p>}</div></section></div><div className="playlist-snapshot-note"><LockKeyhole size={15} /><p><b>Prepared songs are snapshots.</b><span>Changes to the original library song won’t alter this room’s saved set.</span></p></div></div></main>
 }
 
 type PlaylistTemplateSummary = { id: string; name: string; organization_id: string | null; updated_at: string }
@@ -464,6 +528,7 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [templateEdit, setTemplateEdit] = useState<{ id: string | null; name: string } | null>(null)
   const refresh = useCallback(async () => {
     if (!supabase || !userId) return
     const query = supabase.from('playlist_templates').select('id,name,organization_id,updated_at').order('updated_at', { ascending: false }).limit(100)
@@ -504,10 +569,13 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
     await refresh()
   }
 
-  async function saveTemplate(templateId: string | null) {
+  function beginTemplateSave(templateId: string | null) {
+    setTemplateEdit({ id: templateId, name: templateId && selectedTemplate ? selectedTemplate.name : `${roomName} set` })
+    setError(''); setMessage('')
+  }
+
+  async function saveTemplate(templateId: string | null, name: string) {
     if (!supabase || !userId || !items.length) return
-    const name = window.prompt(templateId ? 'Update playlist template name' : 'Name this reusable playlist', selectedTemplate?.name ?? `${roomName} set`)
-    if (name === null) return
     if (!name.trim()) { setError('Enter a name for the saved playlist.'); return }
     setSaving(true); setMessage(''); setError('')
     const { data, error: saveError } = await supabase.rpc('save_playlist_template', {
@@ -516,7 +584,7 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
     })
     setSaving(false)
     if (saveError) setError(saveError.message)
-    else { setMessage(templateId ? 'Playlist template updated.' : shareWithOrganization ? 'Shared organization playlist saved.' : 'Personal playlist template saved.'); setSelectedId(data ?? ''); await refresh() }
+    else { setMessage(templateId ? 'Playlist template updated.' : shareWithOrganization ? 'Shared organization playlist saved.' : 'Personal playlist template saved.'); setSelectedId(data ?? ''); setTemplateEdit(null); await refresh() }
   }
 
   async function deleteTemplate() {
@@ -527,7 +595,7 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
     else { setSelectedId(''); setMessage('Playlist template deleted.'); await refresh() }
   }
 
-  return <section className="saved-playlist-tools"><div><span className="panel-step">REUSABLE SETS</span><p>Save this set as a template or load one into the editor.</p></div><div className="saved-playlist-actions"><select aria-label="Saved playlist templates" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}><option value="">Choose a template</option>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.organization_id ? ' · Organization' : ' · Personal'}</option>)}</select><button className="button button-secondary" disabled={!selectedId || loading} onClick={() => void applyTemplate()}>{loading ? <LoaderCircle className="spin" size={14} /> : null} Load template</button><button className="button button-ghost" disabled={!items.length || saving} onClick={() => void saveTemplate(null)}>{saving ? <LoaderCircle className="spin" size={14} /> : <Copy size={14} />} Save as template</button>{selectedId && <><button className="button button-ghost" disabled={loading} onClick={() => void duplicateTemplate()}><Copy size={14} /> Duplicate template</button><button className="button button-ghost" disabled={!items.length || saving} onClick={() => void saveTemplate(selectedId)}>Update selected</button><button className="button button-ghost" disabled={saving} onClick={() => void deleteTemplate()}>Delete selected</button></>}</div>{organizationId && <label className="saved-playlist-share"><input type="checkbox" checked={shareWithOrganization} onChange={(event) => setShareWithOrganization(event.target.checked)} /> Share template with this organization</label>}{error && <small className="saved-playlist-error">{error}</small>}{message && <small className="saved-playlist-message">{message}</small>}</section>
+  return <section className="saved-playlist-tools"><div><span className="panel-step">REUSABLE SETS</span><p>Save this set as a template or load one into the editor.</p></div><div className="saved-playlist-actions"><select aria-label="Saved playlist templates" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}><option value="">Choose a template</option>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.organization_id ? ' · Organization' : ' · Personal'}</option>)}</select><button className="button button-secondary" disabled={!selectedId || loading} onClick={() => void applyTemplate()}>{loading ? <LoaderCircle className="spin" size={14} /> : null} Load template</button><button className="button button-ghost" disabled={!items.length || saving} onClick={() => beginTemplateSave(null)}>{saving ? <LoaderCircle className="spin" size={14} /> : <Copy size={14} />} Save as template</button>{selectedId && <><button className="button button-ghost" disabled={loading} onClick={() => void duplicateTemplate()}><Copy size={14} /> Duplicate template</button><button className="button button-ghost" disabled={!items.length || saving} onClick={() => beginTemplateSave(selectedId)}>Update selected</button><button className="button button-ghost" disabled={saving} onClick={() => void deleteTemplate()}>Delete selected</button></>}</div>{organizationId && <label className="saved-playlist-share"><input type="checkbox" checked={shareWithOrganization} onChange={(event) => setShareWithOrganization(event.target.checked)} /> Share template with this organization</label>}{templateEdit && <form className="saved-playlist-name-form" onSubmit={(event) => { event.preventDefault(); void saveTemplate(templateEdit.id, templateEdit.name) }}><label><span>{templateEdit.id ? 'Update template name' : 'Name this reusable set'}</span><input autoFocus required maxLength={120} value={templateEdit.name} onChange={(event) => setTemplateEdit((current) => current ? { ...current, name: event.target.value } : current)} /></label><div><button type="button" className="button button-ghost" disabled={saving} onClick={() => setTemplateEdit(null)}>Cancel</button><button className="button button-primary" disabled={saving || !templateEdit.name.trim()}>{saving ? <LoaderCircle className="spin" size={14} /> : <Save size={14} />} Save template</button></div></form>}{error && <small className="saved-playlist-error">{error}</small>}{message && <small className="saved-playlist-message">{message}</small>}</section>
 }
 
 type InvitationRow = { id: string; created_at: string; expires_at: string | null; revoked_at: string | null }
@@ -607,6 +675,8 @@ export function JoinRoomInvitationPage() {
   const [roomName, setRoomName] = useState('')
   const [serviceDetails, setServiceDetails] = useState<{ service_date: string | null; service_time: string | null; service_location: string | null } | null>(null)
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const [canControlSession, setCanControlSession] = useState(false)
+  const [retryingRequest, setRetryingRequest] = useState(false)
   const [error, setError] = useState('')
   const attemptedToken = useState(() => ({ current: '' }))[0]
   useEffect(() => {
@@ -624,32 +694,75 @@ export function JoinRoomInvitationPage() {
   }, [token, attemptedToken])
   useEffect(() => {
     if (status !== 'pending' || !roomId || !user?.id || !supabase) return
+    const client = supabase
     const userId = user.id
     let alive = true
+    let realtimeReady = false
     async function checkRequest() {
-      const { data, error: checkError } = await supabase!.from('room_memberships').select('status').eq('room_id', roomId).eq('user_id', userId).maybeSingle()
+      const { data, error: checkError } = await client.from('room_memberships').select('status').eq('room_id', roomId).eq('user_id', userId).maybeSingle()
       if (!alive || checkError || !data) return
       if (data.status === 'active') setStatus('active')
       else if (data.status === 'revoked') setStatus('declined')
     }
     void checkRequest()
-    const timer = window.setInterval(() => { void checkRequest() }, 3000)
-    return () => { alive = false; window.clearInterval(timer) }
+    const channel = client.channel(`join-request:${roomId}:${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${roomId}` }, () => { void checkRequest() })
+      .subscribe((channelStatus) => {
+        if (channelStatus === 'SUBSCRIBED') { realtimeReady = true; void checkRequest() }
+        else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) void checkRequest() }, 5000)
+    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [roomId, status, user?.id])
+  useEffect(() => {
+    if (status !== 'active' || !roomId || !user?.id || !supabase) return
+    const client = supabase
+    let alive = true
+    void Promise.all([
+      client.from('room_memberships').select('role,co_host_permissions').eq('room_id', roomId).eq('user_id', user.id).eq('status', 'active').maybeSingle(),
+      client.from('rooms').select('owner_id').eq('id', roomId).maybeSingle(),
+    ]).then(([membershipResult, roomResult]) => {
+      if (!alive) return
+      const membership = membershipResult.data
+      setCanControlSession(Boolean(roomResult.data?.owner_id === user.id || membership?.role === 'host' || (membership?.role === 'co_host' && membership.co_host_permissions?.control_session)))
+    })
+    return () => { alive = false }
   }, [roomId, status, user?.id])
   useEffect(() => {
     if (status !== 'active' || !roomId || !supabase) return
+    const client = supabase
     let alive = true
+    let realtimeReady = false
     const refreshSession = async () => {
-      const { data } = await supabase!.from('room_sessions').select('id').eq('room_id', roomId).in('status', ['live', 'paused']).maybeSingle()
+      const { data } = await client.from('room_sessions').select('id').eq('room_id', roomId).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
       if (alive) setActiveSessionId(data?.id ?? null)
     }
     void refreshSession()
-    const timer = window.setInterval(() => { void refreshSession() }, 5000)
-    return () => { alive = false; window.clearInterval(timer) }
+    const channel = client.channel(`join-session:${roomId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${roomId}` }, () => { void refreshSession() })
+      .subscribe((channelStatus) => {
+        if (channelStatus === 'SUBSCRIBED') { realtimeReady = true; void refreshSession() }
+        else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) void refreshSession() }, 5000)
+    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
   }, [roomId, status])
 
+  async function retryDeclinedRequest() {
+    if (!supabase || !user?.id || !roomId || status !== 'declined' || retryingRequest) return
+    setRetryingRequest(true); setError('')
+    try {
+      const { data, error: retryError } = await supabase.from('room_memberships').update({ status: 'pending' }).eq('room_id', roomId).eq('user_id', user.id).eq('status', 'revoked').select('id').maybeSingle()
+      if (retryError) setError(retryError.message)
+      else if (!data) setError('This request is no longer declined. Return to your rooms to see its current status.')
+      else setStatus('pending')
+    } catch (retryError) {
+      setError(retryError instanceof Error ? retryError.message : 'Could not resend this room access request.')
+    } finally { setRetryingRequest(false) }
+  }
+
   const serviceSummary = serviceDetails ? [serviceDetails.service_date ? new Date(`${serviceDetails.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'full' }) : '', serviceDetails.service_time ? new Date(`1970-01-01T${serviceDetails.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', serviceDetails.service_location || ''].filter(Boolean).join(' · ') : ''
-  return <main className="song-page"><RoomTopbar /><div className="song-content join-invite-content"><div className="foundation-mark"><UsersRound size={23} /></div><p className="eyebrow"><span className="eyebrow-dot" /> ROOM INVITATION</p>{serviceSummary && status !== 'error' && status !== 'loading' && <section className="join-service-details"><span className="panel-step">NEXT SERVICE</span><b>{serviceSummary}</b></section>}{status === 'loading' ? <><h1>Checking your invitation.</h1><p className="song-subtitle">We’re verifying this link and your signed-in account.</p><div className="song-loading"><LoaderCircle className="spin" size={18} /> Validating invitation…</div></> : status === 'error' ? <><h1>We couldn’t join this room.</h1><p className="song-subtitle">{error}</p><p className="invite-expired-note">This invitation may be invalid, revoked, or expired. Ask the host for a new link.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'pending' ? <><h1>Request sent.</h1><p className="song-subtitle">Your request to join <strong>{roomName}</strong> is waiting for host approval. This page will update when the host responds.</p><div className="song-loading"><LoaderCircle className="spin" size={16} /> Checking request status…</div><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'declined' ? <><h1>Request declined.</h1><p className="song-subtitle">The host declined your request to join <strong>{roomName}</strong>. Ask the host if you think this was a mistake.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : <><h1>You’re in.</h1><p className="song-subtitle">You joined <strong>{roomName}</strong>. Your team’s set is ready when the host starts a session.</p>{activeSessionId && <ButtonLink to={`/sessions/${activeSessionId}/display`} size="lg">Join live session <ArrowUpRight size={15} /></ButtonLink>}<ButtonLink to={`/rooms/${roomId}`} variant="secondary">Open room <ArrowUpRight size={15} /></ButtonLink></>}</div></main>
+  return <main className="song-page"><RoomTopbar /><div className="song-content join-invite-content"><div className="foundation-mark"><UsersRound size={23} /></div><p className="eyebrow"><span className="eyebrow-dot" /> ROOM INVITATION</p>{serviceSummary && status !== 'error' && status !== 'loading' && <section className="join-service-details"><span className="panel-step">NEXT SERVICE</span><b>{serviceSummary}</b></section>}{status === 'loading' ? <><h1>Checking your invitation.</h1><p className="song-subtitle">We’re verifying this link and your signed-in account.</p><div className="song-loading"><LoaderCircle className="spin" size={18} /> Validating invitation…</div></> : status === 'error' ? <><h1>We couldn’t join this room.</h1><p className="song-subtitle">{error}</p><p className="invite-expired-note">This invitation may be invalid, revoked, or expired. Ask the host for a new link.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'pending' ? <><h1>Request sent.</h1><p className="song-subtitle">Your request to join <strong>{roomName}</strong> is waiting for host approval. This page will update when the host responds.</p><div className="song-loading"><LoaderCircle className="spin" size={16} /> Checking request status…</div><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'declined' ? <><h1>Request declined.</h1><p className="song-subtitle">The host declined your request to join <strong>{roomName}</strong>. You can send a new request for the host to review.</p>{error && <p className="song-error" role="alert">{error}</p>}<button className="button button-primary" disabled={retryingRequest} onClick={() => void retryDeclinedRequest()}>{retryingRequest ? <LoaderCircle className="spin" size={15} /> : null}{retryingRequest ? 'Sending request…' : 'Request again'}</button><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : <><h1>You’re in.</h1><p className="song-subtitle">You joined <strong>{roomName}</strong>. Your team’s set is ready when the host starts a session.</p>{activeSessionId && <ButtonLink to={`/sessions/${activeSessionId}/${canControlSession ? 'host' : 'display'}`} size="lg">{canControlSession ? 'Open live session' : 'Join live session'} <ArrowUpRight size={15} /></ButtonLink>}<ButtonLink to={`/rooms/${roomId}`} variant="secondary">Open room <ArrowUpRight size={15} /></ButtonLink></>}</div></main>
 }
 
 export function RoomMembersPage() {
@@ -662,6 +775,7 @@ export function RoomMembersPage() {
   const [memberStatusFilter, setMemberStatusFilter] = useState<'all' | 'active' | 'pending' | 'revoked'>('all')
   const [loading, setLoading] = useState(true)
   const [removingMemberId, setRemovingMemberId] = useState('')
+  const [updatingMemberId, setUpdatingMemberId] = useState('')
   const [error, setError] = useState('')
   const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to manage members.'); setLoading(false); return }
@@ -685,12 +799,19 @@ export function RoomMembersPage() {
     setLoading(false)
   }, [id])
   useEffect(() => { void load() }, [load])
-  const hasPendingRequests = members.some((member) => member.status === 'pending')
   useEffect(() => {
-    if (!hasPendingRequests) return
-    const timer = window.setInterval(() => { void load(false) }, 3000)
-    return () => window.clearInterval(timer)
-  }, [hasPendingRequests, load])
+    if (!supabase || !id) return
+    const client = supabase
+    let realtimeReady = false
+    const channel = client.channel(`room-memberships:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${id}` }, () => { void load(false) })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; void load(false) }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) void load(false) }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [id, load])
   const normalizedMemberQuery = memberQuery.trim().toLowerCase()
   const visibleMembers = members.filter((member) => {
     const name = member.display_name || member.full_name || ''
@@ -698,12 +819,17 @@ export function RoomMembersPage() {
     return matchesQuery && (memberStatusFilter === 'all' || member.status === memberStatusFilter)
   })
   async function updateMember(memberId: string, update: { status?: string; role?: string; co_host_permissions?: CoHostPermissions }) {
-    if (!supabase) return
-    const { error: updateError } = update.status === 'active'
-      ? await supabase.rpc('approve_room_membership', { p_membership_id: memberId })
-      : await supabase.from('room_memberships').update(update).eq('id', memberId)
-    if (updateError) setError(updateError.message)
-    else void load()
+    if (!supabase || updatingMemberId) return
+    setUpdatingMemberId(memberId); setError('')
+    try {
+      const { error: updateError } = update.status === 'active'
+        ? await supabase.rpc('approve_room_membership', { p_membership_id: memberId })
+        : await supabase.from('room_memberships').update(update).eq('id', memberId)
+      if (updateError) setError(updateError.message)
+      else void load(false)
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Could not update this room member.')
+    } finally { setUpdatingMemberId('') }
   }
   async function removeMember(memberId: string) {
     const member = members.find((item) => item.id === memberId)
@@ -711,7 +837,7 @@ export function RoomMembersPage() {
     const memberName = member.display_name || member.full_name || 'this member'
     if (!window.confirm(`Remove ${memberName} from ${roomName}? They will lose access to its playlist and live sessions.`)) return
     setRemovingMemberId(memberId); setError('')
-    const { data: session, error: sessionError } = await supabase.from('room_sessions').select('id').eq('room_id', id).in('status', ['live', 'paused']).maybeSingle()
+    const { data: session, error: sessionError } = await supabase.from('room_sessions').select('id').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
     if (sessionError) { setRemovingMemberId(''); setError(sessionError.message); return }
     if (session) {
       const { data: participant, error: participantError } = await supabase.from('room_session_members').select('left_at').eq('session_id', session.id).eq('user_id', member.user_id).maybeSingle()
@@ -736,5 +862,5 @@ export function RoomMembersPage() {
     { key: 'end_session', label: 'End session' },
   ]
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading members…</div>
-  return <main className="song-page"><RoomTopbar>{canManageMembers && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite people</ButtonLink>}</RoomTopbar><div className="song-content members-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName}</Link><p className="eyebrow"><span className="eyebrow-dot" /> TEAM ACCESS</p><h1>Room members</h1><p className="song-subtitle">Membership here is separate from organization membership.</p>{error && <RoomError message={error} />}{members.length > 0 && <div className="members-tools"><label className="song-search"><Search size={15} /><input value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder="Search members or roles" aria-label="Search room members" /></label><label><span>Status</span><select value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value as typeof memberStatusFilter)}><option value="all">All members</option><option value="active">Active</option><option value="pending">Pending requests</option><option value="revoked">Declined</option></select></label><small>{visibleMembers.length} of {members.length}</small></div>}{visibleMembers.length ? <div className="members-table">{visibleMembers.map((member) => <div className="member-row member-row-expanded" key={member.id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || member.full_name || 'Room member'} profile`} /> : member.role === 'host' ? 'H' : member.role === 'co_host' ? 'C' : 'M'}</span><div className="member-identity"><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 8)}`)}</b><small>{member.instrument_role || `Account ${member.user_id.slice(0, 8)}`}</small></div><span className={`member-status status-${member.status}`}>{member.status}</span>{member.role === 'host' ? <span className="member-role">Host</span> : <>{canAssignCoHosts ? <select className="member-role-select" value={member.role} onChange={(event) => void updateMember(member.id, { role: event.target.value })} aria-label="Member role"><option value="member">Member</option><option value="co_host">Co-host</option></select> : <span className="member-role">{member.role === 'co_host' ? 'Co-host' : 'Member'}</span>}{canManageMembers && (member.status === 'pending' ? <button className="button button-primary member-action" onClick={() => void updateMember(member.id, { status: 'active' })}><Check size={13} /> Approve</button> : <button className="button button-ghost member-remove" disabled={removingMemberId === member.id} onClick={() => void removeMember(member.id)}>{removingMemberId === member.id ? <><LoaderCircle className="spin" size={13} /> Removing</> : 'Remove'}</button>)}</>}{member.role === 'co_host' && canAssignCoHosts && <div className="cohost-permissions"><b>Co-host permissions</b><div>{permissionOptions.map(({ key, label }) => <label key={key}><input type="checkbox" checked={member.co_host_permissions?.[key] ?? false} onChange={(event) => void updateMember(member.id, { co_host_permissions: { ...defaultCoHostPermissions, ...member.co_host_permissions, [key]: event.target.checked } })} /><span>{label}</span></label>)}</div></div>}</div>)}</div> : members.length ? <div className="song-empty compact"><h2>No members match this filter.</h2><p>Try a different name, role, or status.</p><button className="button button-secondary" onClick={() => { setMemberQuery(''); setMemberStatusFilter('all') }}>Clear filters</button></div> : <div className="song-empty"><UsersRound size={22} /><h2>No members yet.</h2><p>Invite your team to request access to this room.</p></div>}<div className="members-note"><LockKeyhole size={15} /><span>Co-host capabilities are checked on the server and can be changed by the room host.</span></div></div></main>
+  return <main className="song-page"><RoomTopbar>{canManageMembers && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite people</ButtonLink>}</RoomTopbar><div className="song-content members-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName}</Link><p className="eyebrow"><span className="eyebrow-dot" /> TEAM ACCESS</p><h1>Room members</h1><p className="song-subtitle">Membership here is separate from organization membership.</p>{error && <RoomError message={error} />}{members.length > 0 && <div className="members-tools"><label className="song-search"><Search size={15} /><input value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder="Search members or roles" aria-label="Search room members" /></label><label><span>Status</span><select value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value as typeof memberStatusFilter)}><option value="all">All members</option><option value="active">Active</option><option value="pending">Pending requests</option><option value="revoked">Declined</option></select></label><small>{visibleMembers.length} of {members.length}</small></div>}{visibleMembers.length ? <div className="members-table">{visibleMembers.map((member) => <div className="member-row member-row-expanded" key={member.id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || member.full_name || 'Room member'} profile`} /> : member.role === 'host' ? 'H' : member.role === 'co_host' ? 'C' : 'M'}</span><div className="member-identity"><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 8)}`)}</b><small>{member.instrument_role || `Account ${member.user_id.slice(0, 8)}`}</small></div><span className={`member-status status-${member.status}`}>{member.status}</span>{member.role === 'host' ? <span className="member-role">Host</span> : <>{canAssignCoHosts ? <select className="member-role-select" value={member.role} disabled={updatingMemberId === member.id} onChange={(event) => void updateMember(member.id, { role: event.target.value })} aria-label="Member role"><option value="member">Member</option><option value="co_host">Co-host</option></select> : <span className="member-role">{member.role === 'co_host' ? 'Co-host' : 'Member'}</span>}{canManageMembers && (member.status === 'pending' ? <div className="member-request-actions"><button className="button button-primary member-action" disabled={updatingMemberId === member.id} onClick={() => void updateMember(member.id, { status: 'active' })}>{updatingMemberId === member.id ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />} Approve</button><button className="button button-ghost member-decline" disabled={updatingMemberId === member.id} onClick={() => void updateMember(member.id, { status: 'revoked' })}>{updatingMemberId === member.id ? null : <X size={13} />} Decline</button></div> : <button className="button button-ghost member-remove" disabled={removingMemberId === member.id} onClick={() => void removeMember(member.id)}>{removingMemberId === member.id ? <><LoaderCircle className="spin" size={13} /> Removing</> : 'Remove'}</button>)}</>}{member.role === 'co_host' && canAssignCoHosts && <div className="cohost-permissions"><b>Co-host permissions</b><div>{permissionOptions.map(({ key, label }) => <label key={key}><input type="checkbox" checked={member.co_host_permissions?.[key] ?? false} onChange={(event) => void updateMember(member.id, { co_host_permissions: { ...defaultCoHostPermissions, ...member.co_host_permissions, [key]: event.target.checked } })} /><span>{label}</span></label>)}</div></div>}</div>)}</div> : members.length ? <div className="song-empty compact"><h2>No members match these filters.</h2><p>Try a different name, role, or status.</p><button className="button button-secondary" onClick={() => { setMemberQuery(''); setMemberStatusFilter('all') }}>Clear filters</button></div> : <div className="song-empty"><UsersRound size={22} /><h2>No members yet.</h2><p>Invite your team to request access to this room.</p></div>}<div className="members-note"><LockKeyhole size={15} /><span>Co-host capabilities are checked on the server and can be changed by the room host.</span></div></div></main>
 }

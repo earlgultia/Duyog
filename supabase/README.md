@@ -86,3 +86,31 @@ The second migration enables RLS on every app table and adds membership-based po
 - Store only a cryptographic hash in `room_invitations.token_hash`; generate and validate raw invitation tokens in a trusted server-side function.
 - `room_songs.snapshot` stores the prepared song content so later library edits do not alter an existing playlist.
 - Realtime synchronization and invitations need the Edge Functions and private broadcast policies configured in the later setup steps. Organization membership and room membership remain separate permissions.
+
+Migration 032 broadcasts session member departures so participant displays and host counts update immediately when someone leaves or is removed.
+
+Migration 033 adds a per-member auto-scroll speed from 10 to 80 pixels per second, defaulting to 25.
+
+
+Migration 034 serializes playlist saves and session starts on the room row. Concurrent starts return the already active session, and a playlist save cannot overlap a session snapshot. Run it after migration 033.
+
+
+Migration 034 also adds room_sessions to the Supabase Realtime publication when it is not already present, enabling immediate active-session status updates on room pages.
+
+
+Migration 035 adds room_memberships to the Supabase Realtime publication so invitees and room managers see request, approval, and removal updates immediately. Run it after migration 034.
+
+
+Migration 036 adds organization_members to the Supabase Realtime publication so organization lists, details, and member management reflect membership and role changes immediately.
+
+
+Migration 037 publishes organization metadata, shared songs, organization rooms, and shared playlist templates so organization detail pages update while open.
+
+
+Migration 038 adds song_favorites to the Realtime publication so open song libraries refresh favorites made on another device.
+
+
+Migration 039 adds song_sections to the Supabase Realtime publication so open song details reflect lyric, chord, section-order, and section-name edits immediately.
+
+Migration 040 lets a requester change their own declined room request back to pending. It does not grant room access; a room manager must still approve the request.
+Run migration 040 after migration 039.

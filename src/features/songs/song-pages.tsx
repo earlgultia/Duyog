@@ -60,9 +60,9 @@ export function SongLibraryPage() {
   const [favoriteIds, setFavoriteIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const load = useCallback(async () => {
+  const load = useCallback(async (showLoading = true) => {
     if (!supabase || !user) { setError('Connect Supabase and sign in to load your song library.'); setLoading(false); return }
-    setLoading(true); setError('')
+    if (showLoading) { setLoading(true); setError('') }
     const [{ data, error: fetchError }, { data: favoriteData, error: favoriteError }] = await Promise.all([
       supabase.from('songs').select('id,owner_id,organization_id,title,artist,original_key,bpm,genre,updated_at,deleted_at').order('updated_at', { ascending: false }),
       supabase.from('song_favorites').select('song_id'),
@@ -71,7 +71,22 @@ export function SongLibraryPage() {
     else { setSongs(data ?? []); setFavoriteIds((favoriteData ?? []).map((favorite) => favorite.song_id)) }
     setLoading(false)
   }, [user])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    if (!supabase || !user?.id) return
+    const client = supabase
+    let realtimeReady = false
+    const refresh = () => { void load(false) }
+    const channel = client.channel(`song-library:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'songs' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites' }, refresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [load, user?.id])
 
   const activeSongs = songs.filter((song) => !song.deleted_at)
   const deletedSongs = songs.filter((song) => Boolean(song.deleted_at))
@@ -249,9 +264,9 @@ export function SongDetailPage() {
   const [canEdit, setCanEdit] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
   const { user } = useAuth()
-  const load = useCallback(async () => {
+  const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to open this song.'); setLoading(false); return }
-    setLoading(true); setError('')
+    if (showLoading) { setLoading(true); setError('') }
     const [{ data, error: songError }, { data: sectionData, error: sectionError }, { data: favorite, error: favoriteError }] = await Promise.all([
       supabase.from('songs').select('id,owner_id,organization_id,title,artist,composer,original_key,bpm,genre,updated_at,time_signature,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
       supabase.from('song_sections').select('id,name,position,chordpro').eq('song_id', id).order('position'),
@@ -265,7 +280,23 @@ export function SongDetailPage() {
     }
     setLoading(false)
   }, [id, user])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    if (!supabase || !id) return
+    const client = supabase
+    let realtimeReady = false
+    const refresh = () => { void load(false) }
+    const channel = client.channel(`song-detail:${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter: `id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_sections', filter: `song_id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites', filter: `song_id=eq.${id}` }, refresh)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [id, load])
 
   async function deleteSong() {
     if (!supabase || !song || !window.confirm(`Move “${song.title}” out of your library?`)) return

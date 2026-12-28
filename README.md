@@ -215,3 +215,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 124 room membership identity preservation: profile details no longer overwrite the room membership row ID, so approval, decline, role changes, and removal target the correct database row.
 
 - [x] Phase 125 live-session loading recovery: session bundle requests now catch failures, stop the spinner after a 15-second deadline, invalidate late responses, and expose retry actions in host, member, and projector views.
+
+- [x] Phase 126 session startup responsiveness: live-session pages render as soon as core session data is ready; profile lookup now hydrates names and images in the background so it cannot hold the session on its loading screen.

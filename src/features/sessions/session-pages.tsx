@@ -192,17 +192,29 @@ function useSessionBundle(sessionId: string) {
       if (roomError || songsError || stateError || membersError || roomMembersError || !room || !state) setError(roomError?.message ?? songsError?.message ?? stateError?.message ?? membersError?.message ?? roomMembersError?.message ?? 'Session state could not be loaded.')
       else {
         const ids = [...new Set([...(members ?? []).map((member) => member.user_id), ...(roomMembers ?? []).filter((member) => member.status === 'active' || member.status === 'pending').map((member) => member.user_id)])]
-        const { data: profiles } = ids.length ? await supabase.from('profiles').select('id,display_name,instrument_role,avatar_url').in('id', ids) : { data: [] }
-        if (requestId !== requestSequence.current) return
-        const withProfile = (member: { user_id: string }) => profiles?.find((profile) => profile.id === member.user_id)
         setError('')
         const sessionSongs = parseSessionPlaylistSnapshot(session.playlist_snapshot)
         const serviceSnapshot = parseSessionServiceSnapshot(session.service_snapshot)
         setBundle((current) => current && current.session.id === session.id && state.revision < current.state.revision ? current : {
           session, roomName: room.name, roomOwnerId: room.owner_id, serviceDate: serviceSnapshot ? serviceSnapshot.date : room.service_date, serviceTime: serviceSnapshot ? serviceSnapshot.time : room.service_time, serviceLocation: serviceSnapshot ? serviceSnapshot.location : room.service_location, serviceSnapshotCaptured: Boolean(serviceSnapshot), songs: sessionSongs.length ? sessionSongs : songs ?? [], state,
-          members: (members ?? []).map((member) => ({ ...member, ...withProfile(member) })),
-          roomMembers: (roomMembers ?? []).map((member) => ({ ...member, ...(member.status === 'active' || member.status === 'pending' ? withProfile(member) : {}) })),
+          members: members ?? [],
+          roomMembers: roomMembers ?? [],
         })
+        if (ids.length) void (async () => {
+          try {
+            const { data: profiles } = await supabase.from('profiles').select('id,display_name,instrument_role,avatar_url').in('id', ids)
+            if (requestSequence.current !== requestId || !profiles?.length) return
+            const profileById = new Map(profiles.map((profile) => [profile.id, profile]))
+            setBundle((current) => {
+              if (!current || current.session.id !== session.id) return current
+              return {
+                ...current,
+                members: current.members.map((member) => ({ ...member, ...profileById.get(member.user_id) })),
+                roomMembers: current.roomMembers.map((member) => member.status === 'active' || member.status === 'pending' ? { ...member, ...profileById.get(member.user_id) } : member),
+              }
+            })
+          } catch { /* Profile pictures and names are optional for opening the session. */ }
+        })()
       }
     } catch (loadError) {
       if (requestSequence.current === requestId) setError(loadError instanceof Error ? loadError.message : 'Live session data could not be loaded. Check your connection and try again.')

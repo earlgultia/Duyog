@@ -29,6 +29,7 @@ These SQL files are ordered. Apply them once to a new Supabase project using **S
 23. Open `migrations/202612270023_pending_request_room_visibility.sql`, paste it into a twenty-third new query, and run it. This lets requesters see the room name and pending or declined status in their Rooms list.
 24. In Supabase **Project Settings → API**, copy the project URL and the publishable/anon key into `.env`. Never use the service-role key in browser code.
 25. In **Authentication → URL Configuration**, set the local site URL to `http://localhost:5173` and add `http://localhost:5173/**` to allowed redirect URLs before testing sign-up and password reset. Add the production site URL and its `/**` redirect pattern after deployment.
+26. To enable **Continue with Google**, configure Google under Supabase **Authentication → Sign In / Providers** with your Google OAuth client ID and secret. Add the callback URL shown by Supabase to the authorized redirect URIs in Google Cloud, then keep the app origin in Supabase’s allowed redirect URLs.
 
 Run the files in numeric order. The migration files are also suitable for later Supabase CLI use. Do not paste multiple files into a single query before the preceding file has succeeded.
 

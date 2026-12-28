@@ -14,6 +14,7 @@ const RegisterPage = lazy(() => import('../features/auth/auth-pages').then((modu
 const ForgotPasswordPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.ForgotPasswordPage })))
 const ResetPasswordPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.ResetPasswordPage })))
 const VerifyEmailPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.VerifyEmailPage })))
+const OAuthCallbackPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.OAuthCallbackPage })))
 const SongLibraryPage = lazy(() => import('../features/songs/song-pages').then((module) => ({ default: module.SongLibraryPage })))
 const SongEditorPage = lazy(() => import('../features/songs/song-pages').then((module) => ({ default: module.SongEditorPage })))
 const SongDetailPage = lazy(() => import('../features/songs/song-pages').then((module) => ({ default: module.SongDetailPage })))
@@ -121,6 +122,7 @@ export const router = createBrowserRouter([
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   { path: '/verify-email', element: <VerifyEmailPage /> },
+  { path: '/auth/callback', element: <OAuthCallbackPage /> },
   { path: '/dashboard', element: <ProtectedRoute><DashboardPage /></ProtectedRoute> },
   { path: '/profile', element: <ProtectedRoute><ProfilePage /></ProtectedRoute> },
   { path: '/join/:token', element: <ProtectedRoute><JoinRoomInvitationPage /></ProtectedRoute> },

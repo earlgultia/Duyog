@@ -56,6 +56,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [googlePending, setGooglePending] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('')
@@ -69,7 +70,38 @@ export function LoginPage() {
     navigate(next, { replace: true })
   }
 
-  return <AuthFrame><section className="login-card"><Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link><AuthHeading eyebrow="WELCOME BACK" title="Good to have you back.">Sign in to pick up where your team left off.</AuthHeading><form className="auth-form" onSubmit={submit} noValidate><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></Field><Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></Field><div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>{error && <AuthNotice kind="error">{error}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending}>{pending ? <LoaderCircle className="spin" size={16} /> : null} Sign in <ArrowUpRight size={16} /></button><p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p></form><p className="auth-switch">New to Duyog? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p></section></AuthFrame>
+  async function continueWithGoogle() {
+    setError('')
+    if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
+    setGooglePending(true)
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
+    })
+    if (oauthError) { setGooglePending(false); setError(oauthError.message) }
+  }
+
+  return <AuthFrame><section className="login-card"><Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link><AuthHeading eyebrow="WELCOME BACK" title="Good to have you back.">Sign in to pick up where your team left off.</AuthHeading><form className="auth-form" onSubmit={submit} noValidate><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></Field><Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></Field><div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>{error && <AuthNotice kind="error">{error}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending || googlePending}>{pending ? <LoaderCircle className="spin" size={16} /> : null} Sign in <ArrowUpRight size={16} /></button><p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p></form><div className="oauth-divider"><span>OR</span></div><button className="button button-google" onClick={() => void continueWithGoogle()} disabled={pending || googlePending}>{googlePending ? <LoaderCircle className="spin" size={17} /> : <GoogleMark />} Continue with Google</button><p className="auth-switch">New to Duyog? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p></section></AuthFrame>
+}
+
+function GoogleMark() {
+  return <svg aria-hidden="true" viewBox="0 0 48 48" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.89 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" transform="translate(0 4)"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.28 5.65c4.25-3.92 6.69-9.7 6.69-17.3Z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.28-3.13.78-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.54 2.56 10.78l7.97-6.19Z" transform="translate(0 4)"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.78l-7.28-5.65c-2.02 1.35-4.61 2.16-8.63 2.16-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" transform="translate(0 -4)"/></svg>
+}
+
+export function OAuthCallbackPage() {
+  const { user, loading } = useAuth()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const [error, setError] = useState('')
+  const next = getNextPath(searchParams)
+  useEffect(() => {
+    const providerError = searchParams.get('error_description') || searchParams.get('error')
+    if (providerError) { setError(providerError); return }
+    if (loading) return
+    if (user) navigate(next, { replace: true })
+    else setError('Google sign-in did not finish. Please try again.')
+  }, [loading, navigate, next, searchParams, user])
+  return <AuthFrame eyebrow="GOOGLE SIGN-IN"><section className="login-card oauth-callback-card"><Link className="login-card-brand" to="/" aria-label="DUYOG home"><img src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><div className="song-loading">{error ? null : <LoaderCircle className="spin" size={18} />}{error ? 'Sign-in needs another try.' : 'Completing Google sign-in…'}</div>{error && <><AuthNotice kind="error">{error}</AuthNotice><ButtonLink to="/login" size="lg">Back to login</ButtonLink></>}</section></AuthFrame>
 }
 
 export function RegisterPage() {

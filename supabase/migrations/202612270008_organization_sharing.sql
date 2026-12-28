@@ -157,7 +157,7 @@ begin
   where lower(email) = lower(trim(p_email)) and email_confirmed_at is not null
   limit 1;
   if invited_user_id is null then
-    raise exception 'No confirmed DUYOG account was found for that email.' using errcode = '22023';
+    raise exception 'No confirmed PRAISELY account was found for that email.' using errcode = '22023';
   end if;
   insert into public.organization_members (organization_id,user_id,role)
   values (p_organization_id,invited_user_id,p_role)

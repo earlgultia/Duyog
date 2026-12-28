@@ -1,6 +1,6 @@
-# DUYOG — Duyog sa Pagdayeg
+# Praisely
 
-DUYOG is a worship-team songbook and synchronized presentation workspace. This repository is being built in the phases described by the project specification.
+PRAISELY is a worship-team songbook and synchronized presentation workspace. This repository is being built in the phases described by the project specification.
 
 ## Phase checklist
 
@@ -76,7 +76,7 @@ The authentication, song, room, invitation, session, organization, and platform 
 4. Start the development server with `npm run dev`.
 5. Create a production build with `npm run build`.
 
-DUYOG caches its static application shell for installability. Authentication, database reads and writes, invitation acceptance, and live synchronization still require an internet connection. Supabase responses are not cached by the service worker.
+PRAISELY caches its static application shell for installability. Authentication, database reads and writes, invitation acceptance, and live synchronization still require an internet connection. Supabase responses are not cached by the service worker.
 
 Use **Scan an invite** from the dashboard to scan a QR code with the rear camera or choose a QR image. Camera access requires HTTPS in deployment; localhost works during development.
 
@@ -222,7 +222,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 
 - [x] Phase 128 next-slide preview fit: compact mobile next-slide cards stack the title and ChordPro preview and release the old height clip, preventing chords and lyrics from overlapping.
 
-- [x] Phase 129 compact login card: remove the large welcome heading, place the app icon and DUYOG wordmark in that heading position, and reduce the login card width and padding.
+- [x] Phase 129 compact login card: remove the large welcome heading, place the app icon and PRAISELY wordmark in that heading position, and reduce the login card width and padding.
 
 - [x] Phase 130 installed login routing: browser sign-in keeps the Home link, while standalone PWA sign-in hides it using display-mode and iOS standalone detection.
 

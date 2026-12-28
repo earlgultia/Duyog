@@ -22,7 +22,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .landing-page { min-height: 100vh; max-width: 1512px; margin: 0 auto; padding: 0 6.2vw; overflow: hidden; }
 .landing-nav { height: 88px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
 .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 780; letter-spacing: .2em; }
-.brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #15190e; background: var(--lime); font-size: 19px; letter-spacing: -.12em; font-weight: 800; padding: 0 4px 4px 0; }
 .landing-brand-icon { display: block; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px; object-fit: cover; }
 .landing-nav-links { display: flex; align-items: center; gap: 32px; font-size: 12px; color: #c3c4bb; }
 .landing-nav-links a:last-child { display: flex; align-items: center; gap: 5px; color: var(--lime); }
@@ -234,7 +233,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .song-page { min-height:100dvh; overflow-x:clip; }
   .song-topbar { height:60px; min-height:60px; padding:0 14px; gap:8px; }
   .song-topbar .brand { flex:0 0 auto; gap:8px; font-size:12px; }
-  .song-topbar .brand-mark { width:28px; height:28px; border-radius:8px; font-size:17px; }
   .song-topbar-action { min-width:0; max-width:calc(100vw - 150px); gap:6px; overflow-x:auto; scrollbar-width:none; }
   .song-topbar-action::-webkit-scrollbar { display:none; }
   .song-topbar-action>* { flex:0 0 auto; white-space:nowrap; }
@@ -398,22 +396,22 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (max-width:760px) { .logout-dialog { padding:22px 19px; }.logout-dialog-actions .button { flex:1; } }
 
 /* Calm, short motion for the public landing and account entry screens. */
-@keyframes duyog-enter-down { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
-@keyframes duyog-enter-up { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
-@keyframes duyog-art-enter { from { opacity:0; translate:0 12px; } to { opacity:1; translate:0 0; } }
-@keyframes duyog-float { 0%,100% { translate:0 0; } 50% { translate:0 -7px; } }
-.landing-nav { animation:duyog-enter-down .55s cubic-bezier(.2,.75,.25,1) both; }
-.hero-copy>.eyebrow,.hero-copy>h1,.hero-copy>.hero-description,.hero-copy>.hero-actions,.hero-copy>.hero-note { animation:duyog-enter-up .65s cubic-bezier(.2,.75,.25,1) both; }
+@keyframes praisely-enter-down { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes praisely-enter-up { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+@keyframes praisely-art-enter { from { opacity:0; translate:0 12px; } to { opacity:1; translate:0 0; } }
+@keyframes praisely-float { 0%,100% { translate:0 0; } 50% { translate:0 -7px; } }
+.landing-nav { animation:praisely-enter-down .55s cubic-bezier(.2,.75,.25,1) both; }
+.hero-copy>.eyebrow,.hero-copy>h1,.hero-copy>.hero-description,.hero-copy>.hero-actions,.hero-copy>.hero-note { animation:praisely-enter-up .65s cubic-bezier(.2,.75,.25,1) both; }
 .hero-copy>.eyebrow { animation-delay:.06s; }.hero-copy>h1 { animation-delay:.13s; }.hero-copy>.hero-description { animation-delay:.2s; }.hero-copy>.hero-actions { animation-delay:.27s; }.hero-copy>.hero-note { animation-delay:.34s; }
-.hero-art { animation:duyog-art-enter .85s cubic-bezier(.2,.75,.25,1) .12s both; }
-.card-front { animation:duyog-float 6s ease-in-out 1s infinite; }.card-back { animation:duyog-float 7s ease-in-out 1.35s infinite; }
-.chip-one { animation:duyog-float 5s ease-in-out 1.1s infinite; }.chip-two { animation:duyog-float 5.6s ease-in-out 1.5s infinite; }
-.login-card { animation:duyog-enter-up .56s cubic-bezier(.2,.75,.25,1) both; }
-.login-card-brand { animation:duyog-enter-up .5s cubic-bezier(.2,.75,.25,1) .06s both; }
-.login-card .auth-back { animation:duyog-enter-up .5s cubic-bezier(.2,.75,.25,1) .1s both; }
-.login-card .auth-heading { animation:duyog-enter-up .5s cubic-bezier(.2,.75,.25,1) .15s both; }
-.login-card .auth-form { animation:duyog-enter-up .5s cubic-bezier(.2,.75,.25,1) .2s both; }
-.login-card .auth-switch { animation:duyog-enter-up .5s cubic-bezier(.2,.75,.25,1) .26s both; }
+.hero-art { animation:praisely-art-enter .85s cubic-bezier(.2,.75,.25,1) .12s both; }
+.card-front { animation:praisely-float 6s ease-in-out 1s infinite; }.card-back { animation:praisely-float 7s ease-in-out 1.35s infinite; }
+.chip-one { animation:praisely-float 5s ease-in-out 1.1s infinite; }.chip-two { animation:praisely-float 5.6s ease-in-out 1.5s infinite; }
+.login-card { animation:praisely-enter-up .56s cubic-bezier(.2,.75,.25,1) both; }
+.login-card-brand { animation:praisely-enter-up .5s cubic-bezier(.2,.75,.25,1) .06s both; }
+.login-card .auth-back { animation:praisely-enter-up .5s cubic-bezier(.2,.75,.25,1) .1s both; }
+.login-card .auth-heading { animation:praisely-enter-up .5s cubic-bezier(.2,.75,.25,1) .15s both; }
+.login-card .auth-form { animation:praisely-enter-up .5s cubic-bezier(.2,.75,.25,1) .2s both; }
+.login-card .auth-switch { animation:praisely-enter-up .5s cubic-bezier(.2,.75,.25,1) .26s both; }
 .install-app-button:focus-visible,.button:focus-visible,.text-link:focus-visible,.landing-nav-links>a:focus-visible { outline:2px solid var(--lime); outline-offset:3px; }
 @media (prefers-reduced-motion:reduce) {
   .landing-nav,.hero-copy>.eyebrow,.hero-copy>h1,.hero-copy>.hero-description,.hero-copy>.hero-actions,.hero-copy>.hero-note,.hero-art,.card-front,.card-back,.chip-one,.chip-two,.login-card,.login-card-brand,.login-card .auth-back,.login-card .auth-heading,.login-card .auth-form,.login-card .auth-switch { animation:none !important; }

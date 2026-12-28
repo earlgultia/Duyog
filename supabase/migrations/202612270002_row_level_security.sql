@@ -1,4 +1,4 @@
--- DUYOG access policies. Run after 202612270001_core_schema.sql.
+-- PRAISELY access policies. Run after 202612270001_core_schema.sql.
 -- Definer helpers avoid recursive RLS checks when evaluating membership.
 create or replace function public.is_organization_member(target_org uuid)
 returns boolean language sql stable security definer set search_path = '' as $$

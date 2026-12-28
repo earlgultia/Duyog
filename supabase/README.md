@@ -1,10 +1,10 @@
-# DUYOG Supabase setup
+# PRAISELY Supabase setup
 
 These SQL files are ordered. Apply them once to a new Supabase project using **Supabase Dashboard → SQL Editor → New query**.
 
 ## Copy and paste steps
 
-1. Open `migrations/202612270001_core_schema.sql`, copy the entire file, paste it into a new SQL Editor query, and click **Run**. This creates the DUYOG tables, indexes, timestamp trigger, and profile creation trigger.
+1. Open `migrations/202612270001_core_schema.sql`, copy the entire file, paste it into a new SQL Editor query, and click **Run**. This creates the PRAISELY tables, indexes, timestamp trigger, and profile creation trigger.
 2. After step 1 succeeds, open `migrations/202612270002_row_level_security.sql`, copy the entire file into a new query, and click **Run**. This enables Row Level Security and installs the access policies.
 3. Open `migrations/202612270003_profile_signup_metadata.sql`, copy the whole file into a third new query, and click **Run**. This ensures registrations also save the instrument/ministry role into the profile. It is safe to run after the first migration too.
 4. Open `migrations/202612270004_save_song_with_sections.sql`, paste it as a fourth query, and run it. This adds an authenticated, atomic save operation for song details and ordered sections.

@@ -52,13 +52,13 @@ export function InstallAppButton() {
   if (installed) return null
 
   return <>
-    <button className="install-app-button" onClick={() => void install()} aria-label="Install DUYOG on this device"><Download size={15} /><span>Install app</span></button>
+    <button className="install-app-button" onClick={() => void install()} aria-label="Install PRAISELY on this device"><Download size={15} /><span>Install app</span></button>
     {showInstructions && <div className="install-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowInstructions(false) }}>
       <section className="install-dialog" role="dialog" aria-modal="true" aria-labelledby="install-dialog-title" aria-describedby="install-dialog-description">
         <button className="install-dialog-close" onClick={() => setShowInstructions(false)} aria-label="Close install instructions"><X size={17} /></button>
         <span className="install-dialog-icon">{ios ? <Share size={19} /> : <Download size={19} />}</span>
-        <p className="eyebrow"><span className="eyebrow-dot" /> DUYOG APP</p>
-        <h2 id="install-dialog-title">{ios ? 'Add DUYOG to your Home Screen.' : 'Install DUYOG on your device.'}</h2>
+        <p className="eyebrow"><span className="eyebrow-dot" /> PRAISELY APP</p>
+        <h2 id="install-dialog-title">{ios ? 'Add PRAISELY to your Home Screen.' : 'Install PRAISELY on your device.'}</h2>
         <p id="install-dialog-description">{ios ? 'In Safari, tap the Share button, then choose Add to Home Screen. Turn on Open as Web App if it appears, then tap Add.' : 'Open your browser menu and choose Install app or Add to Home screen. If the install option is missing, open this page in Chrome and try again.'}</p>
         {ios && <div className="install-share-hint"><Share size={16} /><span>Look for the Share button in Safari’s toolbar.</span></div>}
         <button className="button button-primary install-dialog-done" onClick={() => setShowInstructions(false)}>Got it</button>

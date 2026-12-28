@@ -48,7 +48,7 @@ function HomePage() {
   return (
     <main className="landing-page">
       <header className="landing-nav">
-        <Link className="brand" to="/" aria-label="DUYOG home"><img className="landing-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link>
+        <Link className="brand" to="/" aria-label="PRAISELY home"><img className="landing-brand-icon" src="/icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link>
         <div className="landing-nav-links"><a href="#how-it-works">How it works</a><a href="#features">Features</a><InstallAppButton /><Link to="/login">Sign in <ArrowUpRight size={15} /></Link></div>
       </header>
       <section className="hero-section">
@@ -56,7 +56,7 @@ function HomePage() {
           <div className="eyebrow"><span className="eyebrow-dot" /> MADE FOR THE MOMENT</div>
           <h1>Every musician.<br /><em>In the same moment.</em></h1>
           <p className="hero-description">A shared songbook for your worship team. Prepare your set, invite your team, and keep every musician on the same verse.</p>
-          <div className="hero-actions"><ButtonLink to="/register" size="lg">Create your workspace <ArrowUpRight size={17} /></ButtonLink><a className="text-link" href="#how-it-works">See how Duyog works <span>↓</span></a></div>
+          <div className="hero-actions"><ButtonLink to="/register" size="lg">Create your workspace <ArrowUpRight size={17} /></ButtonLink><a className="text-link" href="#how-it-works">See how Praisely works <span>↓</span></a></div>
           <div className="hero-note"><span className="note-line" /> Built for the way worship actually moves.</div>
         </div>
         <div className="hero-art" aria-label="Illustration of a synchronized worship set">
@@ -92,20 +92,20 @@ function HomePage() {
           <article><span className="landing-feature-icon"><UsersRound size={18} /></span><div><h3>Rooms and roles</h3><p>Prepare playlists, manage member requests, and give co-hosts the permissions they need.</p></div></article>
           <article><span className="landing-feature-icon"><Building2 size={18} /></span><div><h3>Organizations</h3><p>Share songs and reusable sets with your organization and coordinate worship rooms together.</p></div></article>
           <article><span className="landing-feature-icon"><MonitorPlay size={18} /></span><div><h3>Live presentation</h3><p>Keep every display on the current song and section, with a separate projector view for the room.</p></div></article>
-          <article><span className="landing-feature-icon"><Smartphone size={18} /></span><div><h3>Ready for mobile</h3><p>Use Duyog in a mobile browser or install it as a PWA on supported phones and devices.</p></div></article>
+          <article><span className="landing-feature-icon"><Smartphone size={18} /></span><div><h3>Ready for mobile</h3><p>Use Praisely in a mobile browser or install it as a PWA on supported phones and devices.</p></div></article>
         </div>
       </section>
       <section className="landing-faq">
         <div className="landing-section-heading"><p className="eyebrow"><span className="eyebrow-dot" /> GOOD TO KNOW</p><h2>A few helpful<br /><em>answers.</em></h2></div>
         <div className="landing-faq-list">
-          <article><h3>Who is Duyog for?</h3><p>Worship leaders, musicians, and teams who want one shared place to prepare songs and follow a live service.</p></article>
+          <article><h3>Who is Praisely for?</h3><p>Worship leaders, musicians, and teams who want one shared place to prepare songs and follow a live service.</p></article>
           <article><h3>Can each musician personalize their display?</h3><p>Yes. Members can set their own chord visibility, transpose amount, text size, theme, and scrolling preferences.</p></article>
-          <article><h3>Can I use Duyog on a phone?</h3><p>Yes. The workspace and live musician view are designed for mobile screens, and the landing page includes install guidance for supported devices.</p></article>
+          <article><h3>Can I use Praisely on a phone?</h3><p>Yes. The workspace and live musician view are designed for mobile screens, and the landing page includes install guidance for supported devices.</p></article>
           <article><h3>How do teams get started?</h3><p>Create an account, add songs to the library, make a room, and invite your team when the first set is ready.</p></article>
         </div>
       </section>
       <section className="landing-cta"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR NEXT SERVICE STARTS HERE</span><h2>Make the next set<br />easier to lead.</h2><p>Bring the songs, the team, and the moment into step.</p><ButtonLink to="/register" size="lg">Create your workspace <ArrowRight size={16} /></ButtonLink></section>
-      <footer className="landing-footer"><span>DUYOG <span className="footer-tagline">· Duyog sa Pagdayeg</span></span><span>For the team behind the song.</span><nav className="landing-footer-links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></nav></footer>
+      <footer className="landing-footer"><span>PRAISELY</span><span>For the team behind the song.</span><nav className="landing-footer-links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></nav></footer>
     </main>
   )
 }
@@ -116,7 +116,7 @@ function HomeRoute() {
 }
 
 function FoundationPage({ title }: { title: string }) {
-  return <AppShell><section className="foundation-page"><Link className="back-link" to="/"><ArrowLeft size={15} /> Back to home</Link><div className="foundation-mark"><Guitar size={23} /></div><p className="eyebrow">DUYOG FOUNDATION</p><h1>{title}</h1><p>This route is in place for the next implementation phase. No account or backend action is simulated here.</p><div className={`setup-status ${isSupabaseConfigured ? 'configured' : ''}`}><span />{isSupabaseConfigured ? 'Supabase environment values detected' : 'Supabase connection is not configured yet'}</div><ButtonLink to="/" variant="secondary">Return to DUYOG</ButtonLink></section></AppShell>
+  return <AppShell><section className="foundation-page"><Link className="back-link" to="/"><ArrowLeft size={15} /> Back to home</Link><div className="foundation-mark"><Guitar size={23} /></div><p className="eyebrow">PRAISELY FOUNDATION</p><h1>{title}</h1><p>This route is in place for the next implementation phase. No account or backend action is simulated here.</p><div className={`setup-status ${isSupabaseConfigured ? 'configured' : ''}`}><span />{isSupabaseConfigured ? 'Supabase environment values detected' : 'Supabase connection is not configured yet'}</div><ButtonLink to="/" variant="secondary">Return to PRAISELY</ButtonLink></section></AppShell>
 }
 
 function RoutePage({ title }: { title: string }) { return <FoundationPage title={title} /> }
@@ -190,5 +190,5 @@ export const router = createBrowserRouter([
 ])
 
 export function AppRouter() {
-  return <AuthProvider><PwaStatus /><Suspense fallback={<div className="auth-loading">Opening your Duyog workspace…</div>}><RouterProvider router={router} /></Suspense></AuthProvider>
+  return <AuthProvider><PwaStatus /><Suspense fallback={<div className="auth-loading">Opening your Praisely workspace…</div>}><RouterProvider router={router} /></Suspense></AuthProvider>
 }

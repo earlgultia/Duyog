@@ -7,11 +7,11 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig({
   plugins: [react(), tailwindcss(), VitePWA({
     registerType: 'prompt',
-    includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+    includeAssets: ['icon-512.png', 'apple-touch-icon.png'],
     manifest: {
-      name: 'DUYOG — Duyog sa Pagdayeg',
-      short_name: 'DUYOG',
-      description: 'A shared songbook and synchronized worship presentation workspace.',
+      name: 'Praisely',
+      short_name: 'PRAISELY',
+      description: 'Songs, chords, and live worship presentations for your team.',
       theme_color: '#10120f',
       background_color: '#10120f',
       display: 'standalone',

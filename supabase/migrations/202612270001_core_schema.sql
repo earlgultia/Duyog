@@ -1,4 +1,4 @@
--- DUYOG initial schema. Run this file first in Supabase SQL Editor.
+-- PRAISELY initial schema. Run this file first in Supabase SQL Editor.
 create extension if not exists pgcrypto with schema extensions;
 
 create or replace function public.set_updated_at()

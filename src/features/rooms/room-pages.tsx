@@ -21,7 +21,7 @@ type RoomMember = { id: string; user_id: string; role: string; status: string; c
 const defaultCoHostPermissions: CoHostPermissions = { manage_playlist: true, manage_invitations: true, manage_members: false, control_session: true, end_session: false }
 
 function RoomTopbar({ children }: { children?: ReactNode }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><Link to="/rooms">Rooms</Link><Link to="/rooms/archived">Archived</Link></nav><div className="song-topbar-action">{children}</div></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><Link to="/rooms">Rooms</Link><Link to="/rooms/archived">Archived</Link></nav><div className="song-topbar-action">{children}</div></header>
 }
 
 function RoomError({ message }: { message: string }) { return <div className="song-error" role="alert">{message}</div> }
@@ -438,7 +438,7 @@ export function RoomPlaylistPage() {
   const [draftSaved, setDraftSaved] = useState(false)
   const [error, setError] = useState('')
   const savedItems = useRef('')
-  const draftKey = user ? `duyog:room-playlist:${user.id}:${id}` : null
+  const draftKey = user ? `praisely:room-playlist:${user.id}:${id}` : null
   const load = useCallback(async () => {
     if (!supabase) { setError('Connect Supabase to edit this playlist.'); setLoading(false); return }
     setLoading(true); setError('')
@@ -684,7 +684,7 @@ export function RoomInvitePage() {
     if (!createdInvite) return
     if (!navigator.share) { await copyInvite(); return }
     try {
-      await navigator.share({ title: `Join ${roomName} on Duyog`, text: `You’re invited to join ${roomName} on Duyog.`, url: createdInvite.url })
+      await navigator.share({ title: `Join ${roomName} on Praisely`, text: `You’re invited to join ${roomName} on Praisely.`, url: createdInvite.url })
     } catch (shareError) {
       if (shareError instanceof DOMException && shareError.name === 'AbortError') return
       await copyInvite()

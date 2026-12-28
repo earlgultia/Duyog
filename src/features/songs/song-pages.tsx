@@ -33,7 +33,7 @@ const songSchema = z.object({
 })
 
 function SongTopbar({ children }: { children: ReactNode }) {
-  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon.svg" alt="" aria-hidden="true" /><span>DUYOG</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Songs</span></nav><div className="song-topbar-action">{children}</div></header>
+  return <header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/icon-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Songs</span></nav><div className="song-topbar-action">{children}</div></header>
 }
 
 function SongError({ message, retry }: { message: string; retry?: () => void }) {
@@ -129,12 +129,13 @@ export function SongEditorPage() {
   const [showPreview, setShowPreview] = useState(true)
   const dragIndex = useRef<number | null>(null)
 
-  const draftKey = user ? `duyog:song-draft:${user.id}:${id ?? 'new'}` : null
+  const draftKey = user ? `praisely:song-draft:${user.id}:${id ?? 'new'}` : null
+  const legacyDraftKey = user ? `duyog:song-draft:${user.id}:${id ?? 'new'}` : null
   useEffect(() => {
     if (authLoading || (id && loading)) return
     if (!user || !draftKey) { setDraftReady(true); return }
     try {
-      const rawDraft = window.localStorage.getItem(draftKey)
+      const rawDraft = window.localStorage.getItem(draftKey) ?? (legacyDraftKey ? window.localStorage.getItem(legacyDraftKey) : null)
       if (rawDraft) {
         const draft = JSON.parse(rawDraft) as { values?: Record<string, unknown>; sections?: unknown; organizationId?: unknown }
         if (draft.values && typeof draft.values === 'object' && Array.isArray(draft.sections)) {
@@ -143,13 +144,18 @@ export function SongEditorPage() {
           if (restoredSections.length) setSections(restoredSections)
           if (typeof draft.organizationId === 'string') setOrganizationId(draft.organizationId)
           setDraftSaved(true)
+          if (!window.localStorage.getItem(draftKey)) window.localStorage.setItem(draftKey, rawDraft)
+          if (legacyDraftKey) window.localStorage.removeItem(legacyDraftKey)
         }
       }
     } catch {
-      try { window.localStorage.removeItem(draftKey) } catch { /* Storage may be disabled by the browser. */ }
+      try {
+        window.localStorage.removeItem(draftKey)
+        if (legacyDraftKey) window.localStorage.removeItem(legacyDraftKey)
+      } catch { /* Storage may be disabled by the browser. */ }
     }
     setDraftReady(true)
-  }, [authLoading, draftKey, id, loading, user])
+  }, [authLoading, draftKey, id, legacyDraftKey, loading, user])
 
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return

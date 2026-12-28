@@ -1,5 +1,5 @@
 -- DEVELOPMENT ONLY. Replace the email below with your own confirmed Supabase Auth account.
--- This creates one clearly labeled DUYOG demo song with empty sections; no copyrighted lyrics are included.
+-- This creates one clearly labeled PRAISELY demo song with empty sections; no copyrighted lyrics are included.
 do $$
 declare
   demo_user_id uuid;
@@ -16,12 +16,12 @@ begin
 
   select id into demo_song_id
   from public.songs
-  where owner_id = demo_user_id and title = 'DUYOG Demo Song' and deleted_at is null
+  where owner_id = demo_user_id and title = 'PRAISELY Demo Song' and deleted_at is null
   limit 1;
 
   if demo_song_id is null then
     insert into public.songs (owner_id, title, artist, original_key, bpm, time_signature, genre, description)
-    values (demo_user_id, 'DUYOG Demo Song', 'DUYOG Demo', 'G', 72, '4/4', 'Demo', 'Development-only sample record. Replace or remove before production.')
+    values (demo_user_id, 'PRAISELY Demo Song', 'PRAISELY Demo', 'G', 72, '4/4', 'Demo', 'Development-only sample record. Replace or remove before production.')
     returning id into demo_song_id;
   end if;
 

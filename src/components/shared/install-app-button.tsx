@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Download, Share, X } from 'lucide-react'
 
 type InstallPromptEvent = Event & {
@@ -42,6 +43,18 @@ export function InstallAppButton() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!showInstructions) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setShowInstructions(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [showInstructions])
+
   async function install() {
     if (platform === 'ios' || inAppBrowser) { setShowInstructions(true); return }
     if (!promptRef.current) { setShowInstructions(true); return }
@@ -69,7 +82,7 @@ export function InstallAppButton() {
 
   return <>
     <button className={`install-app-button install-app-button-${platform}`} type="button" onClick={() => void install()} aria-label={`${buttonLabel} PRAISELY`}>{ios ? <Share size={15} /> : <Download size={15} />}<span>{buttonLabel}</span></button>
-    {showInstructions && <div className="install-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowInstructions(false) }}>
+    {showInstructions && createPortal(<div className="install-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowInstructions(false) }}>
       <section className="install-dialog" role="dialog" aria-modal="true" aria-labelledby="install-dialog-title">
         <button className="install-dialog-close" type="button" onClick={() => setShowInstructions(false)} aria-label="Close install instructions"><X size={17} /></button>
         <span className="install-dialog-icon">{ios ? <Share size={19} /> : <Download size={19} />}</span>
@@ -79,6 +92,6 @@ export function InstallAppButton() {
         {ios && <div className="install-share-hint"><Share size={16} /><span>The Share button is in Safari’s toolbar.</span></div>}
         <button className="button button-primary install-dialog-done" type="button" onClick={() => setShowInstructions(false)}>Got it</button>
       </section>
-    </div>}
+    </div>, document.body)}
   </>
 }

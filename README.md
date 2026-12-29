@@ -361,3 +361,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 197 compact organization overview: Shared song library and Organization members are collapsed into expandable cards with current item counts, while organization rooms and existing actions remain accessible.
 
 - [x] Phase 198 saved-song transposition: each saved song detail view can transpose every section to a selected major or minor key with sharp/flat-aware chord spelling, while preserving the original saved key and chord chart.
+
+- [x] Phase 199 plain chord-row support: chord-only lines above lyrics (including spaced chord positions) are recognized and transposed alongside inline ChordPro tags across saved-song, editor, playlist, and live previews.

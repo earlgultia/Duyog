@@ -611,6 +611,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .song-transpose-panel>p{flex:1;min-width:0;margin:0;color:#999d90;font-size:9px;line-height:1.5}
 .song-transpose-panel>.button{flex:none;min-height:34px;font-size:9px}
 @media(max-width:600px){.song-transpose-panel{align-items:stretch;flex-wrap:wrap;gap:9px;margin-top:16px;padding:12px}.song-transpose-panel>label{width:100%}.song-transpose-panel select{width:100%;min-height:42px;font-size:16px}.song-transpose-panel>p{flex-basis:100%;font-size:10px}.song-transpose-panel>.button{min-height:38px}}
+.chordpro-standalone-line{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.chordpro-standalone-space{white-space:pre-wrap}
 
 .room-detail-dropdown{margin:10px 0;border:1px solid #ffffff14;border-radius:7px;background:#151712;overflow:hidden}
 .room-detail-dropdown>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px;padding:12px 15px;color:#e0e2d9;cursor:pointer;list-style:none}

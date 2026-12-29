@@ -21,6 +21,22 @@ export function transposeChord(chord: string, semitones: number, preferFlats?: b
   return `${transposeNote(root ?? '', semitones, preferFlats)}${quality ?? ''}${bass ? `/${transposeNote(bass, semitones, preferFlats)}` : ''}`
 }
 
+function isChordSymbol(value: string) {
+  return /^[A-G](?:#|b)?(?:m|maj|min|sus|add|dim|aug|M|°|ø|\+|-)?\d{0,2}(?:(?:sus|add|b|#)\d{1,2})?(?:\/(?:[A-G](?:#|b)?|\d{1,2}))?$/i.test(value)
+}
+
+function isStandaloneChordLine(line: string) {
+  const trimmed = line.trim()
+  if (!trimmed || trimmed.includes('[') || trimmed.includes(']')) return false
+  const tokens = trimmed.split(/\s+/)
+  return tokens.length > 0 && tokens.every(isChordSymbol)
+}
+
+function transposeStandaloneChordLine(line: string, semitones: number, preferFlats: boolean) {
+  if (!isStandaloneChordLine(line)) return line
+  return line.replace(/\S+/g, (chord) => transposeChord(chord, semitones, preferFlats))
+}
+
 export function keyTransposition(fromKey: string, toKey: string) {
   const parseKey = (key: string) => {
     const compact = key.trim().replace(/\s+/g, '')
@@ -35,7 +51,10 @@ export function keyTransposition(fromKey: string, toKey: string) {
 }
 
 export function transposeChordPro(text: string, semitones: number, preferFlats = false) {
-  return text.replace(/\[([^\]]+)\]/g, (_token, chord: string) => `[${transposeChord(chord.trim(), semitones, preferFlats)}]`)
+  return text.split('\n').map((line) => {
+    if (isStandaloneChordLine(line)) return transposeStandaloneChordLine(line, semitones, preferFlats)
+    return line.replace(/\[([^\]]+)\]/g, (_token, chord: string) => `[${transposeChord(chord.trim(), semitones, preferFlats)}]`)
+  }).join('\n')
 }
 
 export function parseChordProLine(line: string): ChordProSegment[] {
@@ -76,13 +95,15 @@ export function isChordProValid(text: string) {
 }
 
 export function ChordProPreview({ text, showChords = true, transpose = 0, preferFlats }: { text: string; showChords?: boolean; transpose?: number; preferFlats?: boolean }) {
-  const lines = parseChordPro(text)
+  const lines = text.split('\n')
   return <div className={`chordpro-preview ${showChords ? '' : 'lyrics-only'}`}>
-    {lines.map((segments, lineIndex) => <div className="chordpro-line" key={`line-${lineIndex}`}>
-      {segments.map((segment, segmentIndex) => <span className="chordpro-segment" key={`segment-${segmentIndex}`}>
-        {showChords && segment.chord && <span className="chordpro-chord">{transposeChord(segment.chord, transpose, transpose ? preferFlats : undefined)}</span>}
-        <span className="chordpro-lyric">{segment.text || '\u00a0'}</span>
-      </span>)}
-    </div>)}
+    {lines.map((line, lineIndex) => isStandaloneChordLine(line)
+      ? showChords && <div className="chordpro-line chordpro-standalone-line" key={`line-${lineIndex}`}>{line.replace(/\r$/, '').split(/(\s+)/).filter(Boolean).map((part, partIndex) => isChordSymbol(part) ? <span className="chordpro-chord" key={`chord-${partIndex}`}>{transposeChord(part, transpose, transpose ? preferFlats : undefined)}</span> : <span className="chordpro-standalone-space" key={`space-${partIndex}`}>{part}</span>)}</div>
+      : <div className="chordpro-line" key={`line-${lineIndex}`}>
+        {parseChordProLine(line).map((segment, segmentIndex) => <span className="chordpro-segment" key={`segment-${segmentIndex}`}>
+          {showChords && segment.chord && <span className="chordpro-chord">{transposeChord(segment.chord, transpose, transpose ? preferFlats : undefined)}</span>}
+          <span className="chordpro-lyric">{segment.text || '\u00a0'}</span>
+        </span>)}
+      </div>)}
   </div>
 }

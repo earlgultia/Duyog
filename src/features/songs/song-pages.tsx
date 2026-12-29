@@ -302,6 +302,7 @@ export function SongDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [showChords, setShowChords] = useState(true)
+  const [transposeKey, setTransposeKey] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
@@ -309,6 +310,7 @@ export function SongDetailPage() {
   const [canEdit, setCanEdit] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
   const { user } = useAuth()
+  useEffect(() => { setTransposeKey(song?.original_key ? normalizeSongKey(song.original_key) : '') }, [song?.id, song?.original_key])
   const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to open this song.'); setLoading(false); return }
     if (showLoading) { setLoading(true); setError('') }
@@ -397,6 +399,12 @@ export function SongDetailPage() {
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
   if (!song) return <main className="song-page"><SongTopbar>{null}</SongTopbar><div className="song-content"><SongError message={error || 'Song could not be found.'} retry={() => void load()} /><ButtonLink to="/songs" variant="secondary">Back to song library</ButtonLink></div></main>
   const isOwner = song.owner_id === user?.id
+  const baseKey = song.original_key ? normalizeSongKey(song.original_key) : ''
+  const hasValidBaseKey = Boolean(baseKey && keyTransposition(baseKey, baseKey) !== null)
+  const selectedKey = transposeKey || baseKey
+  const transposeAmount = baseKey && selectedKey ? keyTransposition(baseKey, selectedKey) ?? 0 : 0
+  const isMinorKey = /m$/i.test(baseKey)
+  const availableTransposeKeys = isMinorKey ? minorSongKeys : majorSongKeys
   return <main className="song-page">
     <SongTopbar>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary"><Pencil size={14} /> Edit song</ButtonLink>}</SongTopbar>
     <div className="song-content detail-content">
@@ -404,7 +412,7 @@ export function SongDetailPage() {
       {error && <SongError message={error} />}
       <header className="song-detail-head">
         <div><p className="eyebrow"><span className="eyebrow-dot" /> SONG DETAILS</p><h1>{song.title}</h1><p className="song-subtitle">{song.artist || 'Artist not listed'}{song.composer ? ` · written by ${song.composer}` : ''}</p>
-          <div className="detail-meta">{song.original_key && <span>KEY <b>{song.original_key}</b></span>}{song.bpm && <span>BPM <b>{song.bpm}</b></span>}{song.time_signature && <span>TIME <b>{song.time_signature}</b></span>}{song.genre && <span>GENRE <b>{song.genre}</b></span>}</div>
+          <div className="detail-meta">{song.original_key && <span>ORIGINAL KEY <b>{song.original_key}</b></span>}{song.bpm && <span>BPM <b>{song.bpm}</b></span>}{song.time_signature && <span>TIME <b>{song.time_signature}</b></span>}{song.genre && <span>GENRE <b>{song.genre}</b></span>}</div>
         </div>
         <div className="detail-actions">
           <button className="button button-secondary song-print-button" onClick={() => window.print()}><Printer size={14} /> Print / PDF</button>
@@ -414,9 +422,10 @@ export function SongDetailPage() {
           {isOwner && <button className="button button-ghost danger-text" onClick={() => void deleteSong()} disabled={deleting}>{deleting ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Remove</button>}
         </div>
       </header>
+      <section className="song-transpose-panel" aria-label="Transpose this song"><label htmlFor="song-transpose-key"><span>Transpose to</span><select id="song-transpose-key" value={selectedKey} disabled={!hasValidBaseKey || sections.length === 0} onChange={(event) => setTransposeKey(event.target.value)}><option value="">Select a key</option>{baseKey && !availableTransposeKeys.includes(baseKey) && <option value={baseKey}>{baseKey} (original)</option>}{availableTransposeKeys.map((key) => <option key={key} value={key}>{key}</option>)}</select></label><p>{hasValidBaseKey ? selectedKey === baseKey ? `Showing the original key of ${baseKey}. Choose another key to transpose all song sections.` : `Showing every section in ${selectedKey}, transposed from the original key of ${baseKey}.` : 'Set a supported original song key in Edit Song to enable transposition.'} Your saved song remains unchanged.</p>{transposeAmount !== 0 && <button type="button" className="button button-ghost" onClick={() => setTransposeKey(baseKey)}>Reset key</button>}</section>
       {song.description && <p className="song-description">{song.description}</p>}
       <div className="detail-section-title"><h2>Song sections <span>{String(sections.length).padStart(2, '0')}</span></h2>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="ghost"><Pencil size={14} /> Edit sections</ButtonLink>}</div>
-      {sections.length ? <div className="detail-section-list">{sections.map((section, index) => <article className="detail-section-card" key={section.id}><div className="detail-section-head"><span>{String(index + 1).padStart(2, '0')}</span><h3>{section.name}</h3></div>{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} /> : <p className="preview-empty">Instrumental or empty section</p>}</article>)}</div> : <div className="song-empty compact"><Music2 size={20} /><p>This song has no sections yet.</p>{isOwner && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary">Add sections</ButtonLink>}</div>}
+      {sections.length ? <div className="detail-section-list">{sections.map((section, index) => <article className="detail-section-card" key={section.id}><div className="detail-section-head"><span>{String(index + 1).padStart(2, '0')}</span><h3>{section.name}</h3></div>{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} transpose={transposeAmount} preferFlats={selectedKey.includes('b')} /> : <p className="preview-empty">Instrumental or empty section</p>}</article>)}</div> : <div className="song-empty compact"><Music2 size={20} /><p>This song has no sections yet.</p>{isOwner && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary">Add sections</ButtonLink>}</div>}
     </div>
     {confirmDelete && createPortal(<div className="org-member-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleting) setConfirmDelete(false) }}><section className="org-member-confirm" role="dialog" aria-modal="true" aria-labelledby="song-remove-confirm-title"><button type="button" className="org-delete-close" disabled={deleting} onClick={() => setConfirmDelete(false)} aria-label="Close song removal confirmation"><X size={17} /></button><span className="org-member-confirm-icon"><Music2 size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> SONG LIBRARY</p><h2 id="song-remove-confirm-title">Move this song out of your library?</h2><p><strong>{song.title}</strong> will move to Recently Deleted. You can restore it later from the Song Library.</p>{error && <div className="song-error" role="alert">{error}</div>}<div className="org-member-confirm-actions"><button type="button" className="button button-secondary" disabled={deleting} onClick={() => { setConfirmDelete(false); setError('') }}>Keep song</button><button type="button" className="button button-danger" disabled={deleting} onClick={() => void confirmDeleteSong()}>{deleting ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />}{deleting ? 'Moving song…' : 'Move to Recently Deleted'}</button></div></section></div>, document.body)}
   </main>

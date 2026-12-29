@@ -75,12 +75,12 @@ export function isChordProValid(text: string) {
   return !insideChord
 }
 
-export function ChordProPreview({ text, showChords = true, transpose = 0 }: { text: string; showChords?: boolean; transpose?: number }) {
+export function ChordProPreview({ text, showChords = true, transpose = 0, preferFlats }: { text: string; showChords?: boolean; transpose?: number; preferFlats?: boolean }) {
   const lines = parseChordPro(text)
   return <div className={`chordpro-preview ${showChords ? '' : 'lyrics-only'}`}>
     {lines.map((segments, lineIndex) => <div className="chordpro-line" key={`line-${lineIndex}`}>
       {segments.map((segment, segmentIndex) => <span className="chordpro-segment" key={`segment-${segmentIndex}`}>
-        {showChords && segment.chord && <span className="chordpro-chord">{transposeChord(segment.chord, transpose)}</span>}
+        {showChords && segment.chord && <span className="chordpro-chord">{transposeChord(segment.chord, transpose, transpose ? preferFlats : undefined)}</span>}
         <span className="chordpro-lyric">{segment.text || '\u00a0'}</span>
       </span>)}
     </div>)}

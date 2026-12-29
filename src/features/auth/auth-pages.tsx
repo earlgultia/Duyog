@@ -153,6 +153,22 @@ export function LoginPage() {
           <button className="button button-google" onClick={() => void continueWithGoogle()} disabled={pending || googlePending}>{googlePending ? <LoaderCircle className="spin" size={17} /> : <GoogleMark />} Continue with Google</button>
           <p className="auth-switch">New to Praisely? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p>
         </section>
+        {pending && <div className="login-portal-transition" role="status" aria-live="polite">
+          <div className="login-portal-vortex" aria-hidden="true">
+            <span className="login-portal-ring login-portal-ring-outer" />
+            <span className="login-portal-ring login-portal-ring-inner" />
+            <span className="login-portal-note login-portal-note-one"><Music2 size={23} /></span>
+            <span className="login-portal-note login-portal-note-two"><AudioLines size={21} /></span>
+            <span className="login-portal-note login-portal-note-three"><Music2 size={17} /></span>
+            <span className="login-portal-core" />
+            <span className="login-portal-equalizer"><i /><i /><i /><i /><i /></span>
+          </div>
+          <div className="login-portal-copy">
+            <span className="login-portal-eyebrow"><span /> PRAISELY · YOUR TEAM, IN STEP</span>
+            <p>Entering your<br /><em>worship space.</em></p>
+            <small>Gathering your songs and team</small>
+          </div>
+        </div>}
       </div>
     </AuthFrame>
   )

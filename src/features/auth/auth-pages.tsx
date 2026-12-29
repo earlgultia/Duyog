@@ -112,9 +112,8 @@ export function LoginPage() {
     setError('')
     if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
     setGooglePending(true)
-    const redirectOrigin = window.location.hostname === 'duyogweb.vercel.app'
-      ? 'https://praiselyweb.vercel.app'
-      : window.location.origin
+    const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+    const redirectOrigin = localHost ? window.location.origin : 'https://praiselyweb.vercel.app'
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: { redirectTo: `${redirectOrigin}/login?next=${encodeURIComponent(next)}` },

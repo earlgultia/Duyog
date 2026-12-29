@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CalendarClock, CirclePause, CirclePlay, Clock3, LoaderCircle, MapPin, Maximize2, Music2, Printer, Radio, Save, Search, Settings, SlidersHorizontal, Square, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, CirclePause, CirclePlay, Clock3, Download, LoaderCircle, MapPin, Maximize2, Music2, Printer, Radio, Save, Search, Settings, Share2, SlidersHorizontal, Square, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
 import { ChordProPreview, transposeChord } from '../songs/chordpro'
 
-type SessionInfo = { id: string; room_id: string; host_id: string; title: string | null; status: 'live' | 'paused' | 'ended'; service_snapshot?: unknown }
+type SessionInfo = { id: string; room_id: string; host_id: string; title: string | null; status: 'live' | 'paused' | 'ended'; started_at?: string; ended_at?: string | null; service_snapshot?: unknown }
 type SlideSection = { name: string; position: number; chordpro: string }
 type SessionSong = { id: string; position: number; snapshot: { title: string; artist?: string | null; original_key?: string | null; bpm?: number | null; sections?: SlideSection[] } }
 type PresentationState = { session_id: string; current_room_song_id: string | null; current_song_position: number; current_section_position: number; status: 'live' | 'paused' | 'ended'; revision: number; updated_at: string }
@@ -117,6 +117,17 @@ function serviceContext(bundle: SessionBundle) {
   return [bundle.serviceDate ? new Date(`${bundle.serviceDate}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '', bundle.serviceTime ? new Date(`1970-01-01T${bundle.serviceTime.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', bundle.serviceLocation || ''].filter(Boolean).join(' · ')
 }
 
+function formatSessionDuration(startedAt?: string, endedAt?: string | null) {
+  if (!startedAt || !endedAt) return 'Not recorded'
+  const elapsed = Date.parse(endedAt) - Date.parse(startedAt)
+  if (!Number.isFinite(elapsed) || elapsed < 0) return 'Not recorded'
+  const minutes = Math.floor(elapsed / 60000)
+  if (minutes < 1) return 'Under 1 min'
+  const hours = Math.floor(minutes / 60)
+  const remainingMinutes = minutes % 60
+  return hours ? `${hours} hr${hours === 1 ? '' : 's'} ${remainingMinutes} min` : `${minutes} min`
+}
+
 function parseSessionPlaylistSnapshot(value: unknown): SessionSong[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((entry): SessionSong[] => {
@@ -164,15 +175,15 @@ function useSessionBundle(sessionId: string) {
       setLoading(false)
     }, 15000)
     try {
-      const fullSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,playlist_snapshot,service_snapshot').eq('id', sessionId).single()
+      const fullSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at,playlist_snapshot,service_snapshot').eq('id', sessionId).single()
       let session: (SessionInfo & { playlist_snapshot?: unknown }) | null = fullSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
       let sessionErrorMessage = fullSession.error?.message
       if (fullSession.error) {
-        const playlistSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,playlist_snapshot').eq('id', sessionId).single()
+        const playlistSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at,playlist_snapshot').eq('id', sessionId).single()
         session = playlistSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
         sessionErrorMessage = playlistSession.error?.message
         if (playlistSession.error) {
-          const basicSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status').eq('id', sessionId).single()
+          const basicSession = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at').eq('id', sessionId).single()
           session = basicSession.data as (SessionInfo & { playlist_snapshot?: unknown }) | null
           sessionErrorMessage = basicSession.error?.message
         }
@@ -463,6 +474,34 @@ function SessionPrintSheet({ bundle }: { bundle: SessionBundle }) {
   return <section className="session-print-sheet"><header><p>PRAISELY WORSHIP SET</p><h1>{bundle.session.title || bundle.roomName}</h1><span>{bundle.roomName} · {bundle.songs.length} {bundle.songs.length === 1 ? 'song' : 'songs'}</span></header>{bundle.songs.map((song, index) => <article key={song.id}><header><span>{String(index + 1).padStart(2, '0')}</span><div><h2>{song.snapshot.title}</h2><p>{song.snapshot.artist || 'Artist not listed'}{song.snapshot.original_key ? ` · Key ${song.snapshot.original_key}` : ''}{song.snapshot.bpm ? ` · ${song.snapshot.bpm} BPM` : ''}</p></div></header>{(song.snapshot.sections ?? []).map((section, sectionIndex) => <section key={`${song.id}-${sectionIndex}`}><h3>{section.name}</h3>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p>Instrumental</p>}</section>)}</article>)}</section>
 }
 
+function downloadSessionAttendance(bundle: SessionBundle) {
+  if (!bundle.members.length) return
+  const csvCell = (value: string) => {
+    const safeValue = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+    return `"${safeValue.replace(/"/g, '""')}"`
+  }
+  const rows = [
+    ['Session', bundle.session.title || bundle.roomName],
+    ['Room', bundle.roomName],
+    [],
+    ['Name', 'Role', 'Instrument or ministry role', 'Attendance'],
+    ...bundle.members.map((member) => [
+      member.display_name || `Member ${member.user_id.slice(0, 8)}`,
+      member.role.replaceAll('_', ' '),
+      member.instrument_role || '',
+      member.departure_reason === 'removed' ? 'Removed from session' : member.departure_reason === 'left' || (member.left_at && member.departure_reason !== 'session_ended') ? 'Left before session ended' : 'Present at session end',
+    ]),
+  ]
+  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`
+  const fileTitle = (bundle.session.title || bundle.roomName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'worship-session'
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `praisely-${fileTitle}-attendance.csv`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function SaveSessionTemplateButton({ bundle }: { bundle: SessionBundle }) {
   const { user } = useAuth()
   const [saving, setSaving] = useState(false)
@@ -539,11 +578,38 @@ function SessionController({ bundle, connection, canControl, canEnd, canManageMe
   const controls = useSessionControls(bundle, reload, syncPresentation, applyPresentation, canEnd)
   const { song, sections, currentSectionPosition, currentSongPosition } = controls
   const [reviewPosition, setReviewPosition] = useState<{ song: number; section: number } | null>(null)
+  const [recapCopied, setRecapCopied] = useState(false)
+  const [recapShareError, setRecapShareError] = useState('')
   const ended = bundle.state.status === 'ended'
   const storedSongIndex = bundle.songs.findIndex((item) => item.id === bundle.state.current_room_song_id)
   const reviewSongIndex = ended ? reviewPosition?.song ?? Math.max(0, storedSongIndex >= 0 ? storedSongIndex : bundle.state.current_song_position) : currentSongPosition
   const reviewSong = ended ? bundle.songs[reviewSongIndex] ?? null : song
   const reviewSections = ended ? getSongSections(reviewSong) : sections
+  async function shareSessionRecap() {
+    const title = bundle.session.title || bundle.roomName
+    const service = serviceContext(bundle)
+    const details = [`${bundle.songs.length} ${bundle.songs.length === 1 ? 'song' : 'songs'}`, `${bundle.members.length} ${bundle.members.length === 1 ? 'person joined' : 'people joined'}`, `Duration ${formatSessionDuration(bundle.session.started_at, bundle.session.ended_at)}`].join(' · ')
+    const text = [title, bundle.roomName, `Room: ${window.location.origin}/rooms/${bundle.session.room_id}`, service ? `Service: ${service}` : '', details, '', 'Set list:', ...bundle.songs.map((item, index) => `${index + 1}. ${item.snapshot.title}${item.snapshot.original_key ? ` — ${item.snapshot.original_key}` : ''}`)].filter((line) => line !== '').join('\n')
+    setRecapShareError('')
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `${title} recap`, text })
+        return
+      }
+      await navigator.clipboard.writeText(text)
+      setRecapCopied(true)
+      window.setTimeout(() => setRecapCopied(false), 2000)
+    } catch (shareError) {
+      if (shareError instanceof DOMException && shareError.name === 'AbortError') return
+      try {
+        await navigator.clipboard.writeText(text)
+        setRecapCopied(true)
+        window.setTimeout(() => setRecapCopied(false), 2000)
+      } catch {
+        setRecapShareError('Sharing is unavailable in this browser. Try opening this session on your phone or copy the details from the recap.')
+      }
+    }
+  }
   const reviewSectionIndex = ended ? Math.max(0, Math.min(reviewPosition?.section ?? bundle.state.current_section_position, reviewSections.length - 1)) : currentSectionPosition
   const section = reviewSections[reviewSectionIndex] ?? reviewSections[0]!
   const nextSlide = getNextSlide(bundle, reviewSongIndex, reviewSectionIndex)
@@ -560,7 +626,7 @@ function SessionController({ bundle, connection, canControl, canEnd, canManageMe
   useEndedSessionReviewKeys(ended, moveReview)
   useLiveSessionControlKeys(manager && !ended && connection !== 'offline' && !controls.pending, controls.next, controls.previous)
   const connectedCount = bundle.members.filter((member) => !member.left_at).length
-  return <main className="session-page"><SessionTopbar roomName={bundle.roomName} roomId={bundle.session.room_id} /><div className="session-host-layout"><section className="session-stage"><div className="session-stage-heading"><div><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PRESENTATION PAUSED' : 'LIVE SESSION'}</span><h1>{bundle.session.title || bundle.roomName}</h1>{serviceContext(bundle) && <p className="session-service-context">{serviceContext(bundle)}</p>}</div><div className="host-stage-actions">{bundle.state.status === 'ended' && <><SaveSessionTemplateButton bundle={bundle} /><button className="button button-secondary" onClick={() => window.print()}><Printer size={14} /> Print set / PDF</button></>}<Link className="button button-secondary" to={`/sessions/${bundle.session.id}/projector`} target="_blank" rel="noreferrer"><Maximize2 size={14} /> Projector</Link><ConnectionBadge status={connection} /></div></div><div className="host-preview host-preview-with-next"><CurrentSlide song={reviewSong} section={section} index={reviewSectionIndex} total={reviewSections.length} /><NextSlidePreview target={nextSlide} /></div>{controls.error && <p className="session-inline-error" role="alert">{controls.error}</p>}
+  return <main className="session-page"><SessionTopbar roomName={bundle.roomName} roomId={bundle.session.room_id} /><div className="session-host-layout"><section className="session-stage"><div className="session-stage-heading"><div><span className={`session-status status-${bundle.state.status}`}>{bundle.state.status === 'ended' ? 'SESSION ENDED' : bundle.state.status === 'paused' ? 'PRESENTATION PAUSED' : 'LIVE SESSION'}</span><h1>{bundle.session.title || bundle.roomName}</h1>{serviceContext(bundle) && <p className="session-service-context">{serviceContext(bundle)}</p>}</div><div className="host-stage-actions">{bundle.state.status === 'ended' && <><SaveSessionTemplateButton bundle={bundle} /><button className="button button-secondary" onClick={() => window.print()}><Printer size={14} /> Print set / PDF</button></>}<Link className="button button-secondary" to={`/sessions/${bundle.session.id}/projector`} target="_blank" rel="noreferrer"><Maximize2 size={14} /> Projector</Link><ConnectionBadge status={connection} /></div></div>{ended && <section className="session-review-summary" aria-label="Session recap"><div><span>SET LIST</span><b>{bundle.songs.length} {bundle.songs.length === 1 ? 'song' : 'songs'}</b></div><div><span>TEAM PARTICIPATION</span><b>{bundle.members.length} {bundle.members.length === 1 ? 'person joined' : 'people joined'}</b></div><div><span>SESSION LENGTH</span><b>{formatSessionDuration(bundle.session.started_at, bundle.session.ended_at)}</b></div><p>This session’s prepared song snapshots are saved for review or reuse as a playlist template.</p><div className="session-recap-actions"><button className="button button-secondary" type="button" onClick={() => void shareSessionRecap()}><Share2 size={13} /> {recapCopied ? 'Copied recap' : 'Share recap'}</button><button className="button button-secondary session-attendance-download" type="button" disabled={!bundle.members.length} onClick={() => downloadSessionAttendance(bundle)}><Download size={13} /> Download attendance</button></div>{recapShareError && <small className="session-recap-share-error" role="alert">{recapShareError}</small>}</section>}<div className="host-preview host-preview-with-next"><CurrentSlide song={reviewSong} section={section} index={reviewSectionIndex} total={reviewSections.length} /><NextSlidePreview target={nextSlide} /></div>{controls.error && <p className="session-inline-error" role="alert">{controls.error}</p>}
     {ended ? <div className="host-control-bar session-review-controls"><button className="round-control" aria-label="Previous slide" disabled={reviewSongIndex === 0 && reviewSectionIndex === 0} onClick={() => moveReview(-1)}><ArrowLeft size={18} /></button><span className="session-review-position">Song {reviewSongIndex + 1} of {bundle.songs.length} · Section {reviewSectionIndex + 1} of {reviewSections.length}</span><button className="round-control next-control" aria-label="Next slide" disabled={reviewSongIndex === bundle.songs.length - 1 && reviewSectionIndex >= reviewSections.length - 1} onClick={() => moveReview(1)}><ArrowRight size={18} /></button></div> : manager ? <div className="host-control-bar"><button className="round-control" aria-label="Previous slide" disabled={controls.pending || connection === 'offline' || (currentSongPosition <= 0 && currentSectionPosition === 0)} onClick={controls.previous}><ArrowLeft size={18} /></button><button className="button button-secondary" disabled={controls.pending || connection === 'offline'} onClick={() => void controls.setPaused(bundle.state.status !== 'paused')}>{bundle.state.status === 'paused' ? <><CirclePlay size={15} /> Resume</> : <><CirclePause size={15} /> Pause</>}</button><button className="round-control next-control" aria-label="Next slide" disabled={controls.pending || connection === 'offline' || (currentSongPosition === bundle.songs.length - 1 && currentSectionPosition === sections.length - 1)} onClick={controls.next}><ArrowRight size={18} /></button><button className="button button-ghost end-control" disabled={controls.pending || connection === 'offline'} onClick={() => void controls.end()}><Square size={13} /> End session</button></div> : <div className="session-ended-note">Only the room host or a co-host can control this presentation.</div>}{manager && !ended && <small className="session-keyboard-hint">Use ← and → to move between slides.</small>}</section><aside className="session-sidebar"><div className="session-sidebar-heading"><div><span className="panel-step">SET LIST</span><h2>{bundle.songs.length} songs</h2></div><ConnectionBadge status={connection} /></div><ol className="session-queue">{bundle.songs.map((item, songIndex) => { const isCurrent = item.id === reviewSong?.id; const itemSections = getSongSections(item); return <li className={isCurrent ? 'queue-current' : ''} key={item.id}><button disabled={!ended && (!manager || controls.pending || connection === 'offline')} onClick={() => ended ? setReviewPosition({ song: songIndex, section: 0 }) : void controls.change(songIndex, 0)}><span className="queue-number">{String(songIndex + 1).padStart(2, '0')}</span><span className="queue-song"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Song'} · {itemSections.length} sections</small></span>{isCurrent && <span className="queue-live-dot" />}</button>{isCurrent && <div className="queue-sections">{itemSections.map((itemSection, sectionIndex) => <button className={sectionIndex === reviewSectionIndex ? 'section-current' : ''} key={`${item.id}-${sectionIndex}`} disabled={!ended && (!manager || controls.pending || connection === 'offline')} onClick={() => ended ? setReviewPosition({ song: songIndex, section: sectionIndex }) : void controls.change(songIndex, sectionIndex)}>{itemSection.name}</button>)}</div>}</li> })}</ol><PendingRequestsPanel bundle={bundle} manager={manager} reload={reload} /><div className="session-members"><div><UsersRound size={14} /><b>Team members</b><span>{connectedCount}</span></div>{bundle.members.slice(0, 5).map((member) => <p key={member.user_id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || 'Team member'} profile`} /> : member.role === 'host' ? 'H' : 'M'}</span><span>{member.display_name || (member.role === 'host' ? 'Host' : `Member ${member.user_id.slice(0, 6)}`)}</span><small>{member.instrument_role || (member.role === 'host' ? 'Host' : 'Team member')}</small><small>{member.left_at ? 'Left session' : 'In room'}</small></p>)}</div></aside></div><SessionPrintSheet bundle={bundle} /></main>
 }
 

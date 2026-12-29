@@ -227,3 +227,25 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 130 installed login routing: browser sign-in keeps the Home link, while standalone PWA sign-in hides it using display-mode and iOS standalone detection.
 
 - [x] Phase 131 installed app entry: the PWA manifest opens at /login and standalone visits to / redirect there; browser visits to / continue to show the landing page.
+
+- [x] Phase 132 set preparation printout: room playlist editors can print or save the currently prepared, transposed set as a clean musician-ready PDF before a live session.
+
+- [x] Phase 133 room readiness handoff: room overviews show actionable service preparation progress for a set, team access, and schedule, with direct links to the next setup action.
+
+- [x] Phase 134 room overview freshness: room members update from Realtime with polling fallback and room playlist changes refresh every five seconds, keeping pre-service readiness and controls current.
+
+- [x] Phase 135 single-service calendar handoff: musicians can add an individual scheduled room service to a device calendar from its room overview, using the same timed or all-day iCalendar format as calendar exports.
+
+- [x] Phase 136 session review recap: ended session controllers show the prepared song count and number of participants alongside the saved set and review tools.
+
+- [x] Phase 137 session attendance export: ended session recaps can download the people who joined with their room roles and instrument or ministry roles as a CSV file.
+
+- [x] Phase 138 canonical Google OAuth return: production sign-ins always return to praiselyweb.vercel.app while localhost development returns to its local origin.
+
+- [x] Phase 139 attendance status detail: session attendance CSV exports distinguish members present at session end, early departures, and people removed during the session.
+
+- [x] Phase 140 session duration recap: ended-session summaries include the recorded elapsed time alongside set and team participation details.
+
+- [x] Phase 141 session recap sharing: hosts can share or copy a concise post-session recap with service details, set list, participant count, and duration.
+
+- [x] Phase 142 device-specific PWA install help: Android shows Install and uses its native prompt, iOS shows Add to Home Screen, and Messenger in-app links explain how to continue in Chrome or Safari.

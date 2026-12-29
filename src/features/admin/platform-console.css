@@ -1,0 +1,117 @@
+/* Platform console refinements */
+.platform-sidebar{z-index:20}
+.platform-brand img{box-shadow:0 5px 18px #0005}
+.platform-nav-items{display:grid;gap:5px;margin-top:2px}
+.platform-nav-item{color:#9ca295;text-decoration:none;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.platform-nav-item:hover{border-color:#ffffff20;color:#e1e6d9;background:#ffffff08}
+.platform-nav-item.active{color:var(--pc-accent)}
+.platform-top-email{padding:7px 10px;border:1px solid #ffffff12;border-radius:6px;background:#ffffff04}
+.platform-content{padding-bottom:52px}
+.platform-refresh{min-height:40px}
+.platform-metrics article{position:relative;overflow:hidden}
+.platform-metrics article::after{position:absolute;right:-18px;bottom:-37px;width:92px;height:92px;border:1px solid #ffffff08;border-radius:50%;content:'';pointer-events:none}
+.platform-directory,.platform-notes{box-shadow:0 12px 38px #0002}
+.platform-directory-heading{padding:23px 22px}
+.platform-table-head,.platform-account-list article{grid-template-columns:minmax(210px,1.3fr) minmax(170px,1fr) 120px 132px;gap:18px}
+.platform-account-list article{transition:background .15s ease}
+.platform-account-list article:hover{background:#ffffff04}
+.platform-account-action{min-height:36px;font-size:9px}
+.platform-search{min-height:40px}
+.platform-search input{font-size:12px}
+.platform-note-editor{padding:21px}
+.platform-note-editor input,.platform-note-editor textarea{font-size:13px}
+.platform-note-editor textarea{min-height:145px}
+.platform-note-editor-footer button{min-height:40px;padding-inline:15px}
+.platform-note-delete{min-height:34px;font-size:9px}
+.platform-note-list li{padding:15px 17px}
+.platform-note-list li p{display:block;max-height:5.8em;overflow:auto;-webkit-line-clamp:unset}
+.platform-kicker{line-height:1.35}
+.platform-console :is(a,button,input,textarea):focus-visible{outline:2px solid #d8f47a;outline-offset:3px}
+.platform-modal{max-height:calc(100vh - 40px);overflow-y:auto}
+
+@media(max-width:780px){
+  .platform-sidebar{position:sticky;top:0;display:flex;flex-direction:row;align-items:center;gap:13px;min-height:61px;height:auto;overflow-x:auto;overscroll-behavior-x:contain;padding:max(9px,env(safe-area-inset-top)) 14px 9px;border-bottom:1px solid #ffffff1c;background:#10130ff2;backdrop-filter:blur(18px);scrollbar-width:none}
+  .platform-sidebar::-webkit-scrollbar{display:none}
+  .platform-brand{flex:none;gap:8px;padding:0}
+  .platform-brand img{width:34px;height:34px}
+  .platform-brand b{font-size:10px}
+  .platform-brand small{font-size:7px}
+  .platform-nav-label,.platform-sidebar-spacer,.platform-identity{display:none}
+  .platform-nav-items{display:flex;flex:none;gap:6px;margin:0}
+  .platform-nav-item{flex:none;min-height:38px;gap:6px;padding:0 9px;font-size:9px;white-space:nowrap}
+  .platform-nav-item svg{width:14px;height:14px}
+  .platform-return{flex:none;min-height:38px;margin:0 0 0 auto;padding:0 9px;border:1px solid #ffffff18;font-size:9px;white-space:nowrap}
+  .platform-return svg{width:14px;height:14px}
+  .platform-topbar{min-height:48px;padding-inline:16px}
+  .platform-content{padding:26px 16px 42px}
+  .platform-heading{gap:12px}
+  .platform-heading>div>p:last-child{font-size:11px}
+  .platform-metrics article{min-height:91px}
+  .platform-directory-heading{padding:18px}
+  .platform-search{width:100%}
+  .platform-table-head{display:none}
+  .platform-account-list article{grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;padding:15px}
+  .platform-account-email{grid-column:1;grid-row:1}
+  .platform-account-activity{grid-column:1;grid-row:2}
+  .platform-access-badge{grid-column:2;grid-row:1;justify-self:end}
+  .platform-account-action{grid-column:2;grid-row:2;min-height:42px}
+  .platform-note-editor input,.platform-note-editor textarea,.platform-search input{font-size:16px}
+  .platform-note-editor-footer button,.platform-note-delete{min-height:44px}
+  .platform-note-list li{align-items:center;padding:14px}
+  .platform-note-list li p{font-size:10px}
+  .platform-notes-heading{padding:18px}
+  .platform-pagination button{min-height:42px;padding-inline:12px;font-size:9px}
+  .platform-refresh{min-height:42px}
+  .platform-modal-actions button{min-height:44px;font-size:10px}
+  .platform-modal{max-height:calc(100dvh - max(40px,env(safe-area-inset-top) + env(safe-area-inset-bottom)))}
+}
+
+@media(max-width:520px){
+  .platform-topbar{align-items:flex-start;flex-direction:column;justify-content:center;gap:6px;padding-block:9px}
+  .platform-topbar>div{width:100%;justify-content:space-between}
+  .platform-top-email{max-width:100%;padding:0;border:0;background:none;font-size:9px}
+  .platform-content{padding:22px 12px 34px}
+  .platform-heading{align-items:stretch}
+  .platform-heading h1{font-size:32px}
+  .platform-refresh{align-self:flex-start}
+  .platform-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:19px 0}
+  .platform-metrics article{min-height:84px;padding:11px}
+  .platform-metrics article:first-child{grid-column:1/-1;min-height:72px}
+  .platform-metrics article:first-child>div{grid-template-columns:auto auto;align-items:center;column-gap:10px}
+  .platform-metrics article:first-child>div>span{grid-column:1/-1}
+  .platform-metrics small{font-size:7px}
+  .platform-metrics b{font-size:19px}
+  .platform-metrics article>div>span{font-size:8px}
+  .platform-directory-heading{padding:15px}
+  .platform-directory-heading h2,.platform-notes-heading h2{font-size:16px}
+  .platform-account-list article{padding:13px 11px;gap:8px}
+  .platform-account-email b{font-size:11px}
+  .platform-account-activity b{font-size:9px}
+  .platform-account-activity small,.platform-account-email small{font-size:8px}
+  .platform-access-badge{padding:6px 7px;font-size:8px}
+  .platform-account-action{padding:0 8px;font-size:8px}
+  .platform-notes-heading{padding:15px}
+  .platform-notes-heading>div>p:last-child{font-size:10px;line-height:1.5}
+  .platform-note-editor{padding:15px}
+  .platform-note-list li{align-items:stretch;flex-direction:column}
+  .platform-note-delete{width:100%}
+  .platform-note-editor-footer small{font-size:9px}
+  .platform-note-editor-footer button{min-height:44px}
+  .platform-pagination{padding:12px}
+  .platform-pagination>div{gap:8px}
+  .platform-pagination button{justify-content:center;min-height:44px;flex:1}
+  .platform-security-note{align-items:flex-start;font-size:9px;line-height:1.5}
+  .platform-access-denied{margin:2vh auto;padding:24px 19px}
+}
+
+@media(max-width:380px){
+  .platform-sidebar{gap:9px;padding-inline:10px}
+  .platform-brand small{display:none}
+  .platform-nav-item{min-height:36px;padding-inline:7px;font-size:8px}
+  .platform-nav-item svg{width:13px;height:13px}
+  .platform-return{padding-inline:7px;font-size:8px}
+  .platform-account-action{font-size:7px}
+  .platform-top-status{font-size:7px}
+}
+
+@media(prefers-reduced-motion:reduce){.platform-console *,.user-platform-note-backdrop,.user-platform-note{animation:none!important;scroll-behavior:auto!important;transition:none!important}}

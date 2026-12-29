@@ -10,6 +10,11 @@ function json(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
 
+async function recordAudit(admin: ReturnType<typeof createClient>, event: Record<string, unknown>) {
+  const { error } = await admin.from('platform_admin_audit_events').insert(event)
+  if (error) console.error('platform-admin audit write failed', error.message)
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (request.method !== 'POST') return json(405, { error: 'Use POST.' })
@@ -50,6 +55,17 @@ Deno.serve(async (request) => {
       return json(200, { notes: data ?? [] })
     }
 
+    if (body.action === 'list-audit') {
+      const page = Number.isInteger(body.page) ? Math.max(1, Math.min(1000, Number(body.page))) : 1
+      const pageSize = 50
+      const { data, error, count } = await admin.from('platform_admin_audit_events').select('id,actor_email,event_type,target_email,target_label,created_at', { count: 'exact' }).order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1)
+      if (error) {
+        console.error('platform-admin list-audit failed', error.message)
+        return json(502, { error: `Platform audit history could not be loaded: ${error.message}` })
+      }
+      return json(200, { events: data ?? [], page, pageSize, total: count ?? 0 })
+    }
+
     if (body.action === 'publish-note') {
       if (typeof body.title !== 'string' || typeof body.noteBody !== 'string') return json(400, { error: 'A note title and message are required.' })
       const title = body.title.trim()
@@ -61,17 +77,19 @@ Deno.serve(async (request) => {
         console.error('platform-admin publish-note failed', error.message)
         return json(502, { error: `The note could not be published: ${error.message}` })
       }
+      await recordAudit(admin, { actor_user_id: user.id, actor_email: user.email ?? '', event_type: 'note_published', target_note_id: data.id, target_label: title })
       return json(201, { note: data })
     }
 
     if (body.action === 'delete-note') {
       if (typeof body.noteId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.noteId)) return json(400, { error: 'A valid note id is required.' })
-      const { data, error } = await admin.from('platform_notes').delete().eq('id', body.noteId).select('id').maybeSingle()
+      const { data, error } = await admin.from('platform_notes').delete().eq('id', body.noteId).select('id,title').maybeSingle()
       if (error) {
         console.error('platform-admin delete-note failed', error.message)
         return json(502, { error: `The note could not be deleted: ${error.message}` })
       }
       if (!data) return json(404, { error: 'That note no longer exists. Refresh the list and try again.' })
+      await recordAudit(admin, { actor_user_id: user.id, actor_email: user.email ?? '', event_type: 'note_deleted', target_note_id: data.id, target_label: data.title })
       return json(200, { success: true, id: data.id })
     }
 
@@ -105,6 +123,7 @@ Deno.serve(async (request) => {
         console.error('platform-admin update-user failed', updateError.message)
         return json(502, { error: `Supabase could not change the account status: ${updateError.message}` })
       }
+      await recordAudit(admin, { actor_user_id: user.id, actor_email: user.email ?? '', event_type: body.disabled ? 'user_suspended' : 'user_restored', target_user_id: targetResult.user.id, target_email: targetResult.user.email ?? '', target_label: targetResult.user.email ?? 'Account without email' })
       return json(200, { success: true, disabled: body.disabled })
     }
 

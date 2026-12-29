@@ -259,3 +259,15 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 146 protected account deactivation: the profile action uses a yes/no confirmation and current password verification before calling the authenticated Supabase function, then signs the user out.
 
 - [x] Phase 147 Super Admin note posts: platform administrators can publish and delete persistent notes, while signed-in regular users receive a dismissible note popup on each login until the admin deletes it.
+
+- [x] Phase 148 Super Admin audit history: successful account suspensions, restorations, and platform note changes are recorded in a service-role-only audit table and shown in the admin console.
+
+- [x] Phase 149 audit review tools: Super Admins can search and filter recent audit events by account or note activity and export the currently loaded results as CSV.
+
+- [x] Phase 150 paginated audit history: Super Admins can page through the complete audit record set, with 50 events per request and CSV export scoped to the current filtered page.
+
+- [x] Phase 151 account access filters: Super Admins can filter the currently loaded account page by active or suspended status, alongside email search.
+
+- [x] Phase 152 account directory sorting: Super Admins can sort the loaded page by newest account, last sign-in, or email, and status counts are labeled as page-scoped.
+
+- [x] Phase 153 organization song sharing: organization managers can search their unshared personal songs, choose one to add, and share it with its existing lyrics and chords through the permission-checked song save RPC.

@@ -271,3 +271,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 152 account directory sorting: Super Admins can sort the loaded page by newest account, last sign-in, or email, and status counts are labeled as page-scoped.
 
 - [x] Phase 153 organization song sharing: organization managers can search their unshared personal songs, choose one to add, and share it with its existing lyrics and chords through the permission-checked song save RPC.
+
+- [x] Phase 154 organization content scope: room playlist choices and reusable templates include personal/public songs or songs from their matching organization; the database enforces that scope when saved.

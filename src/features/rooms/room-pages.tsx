@@ -475,16 +475,25 @@ export function RoomPlaylistPage() {
   const draftKey = user ? `praisely:room-playlist:${user.id}:${id}` : null
   const load = useCallback(async () => {
     if (!supabase) { setError('Connect Supabase to edit this playlist.'); setLoading(false); return }
+    if (!user?.id) { setError('Sign in to edit this playlist.'); setLoading(false); return }
     setLoading(true); setError('')
-    const [{ data: room, error: roomError }, { data: availableSongs, error: libraryError }, { data: playlist, error: playlistError }, { data: canManage, error: permissionError }] = await Promise.all([
+    const [{ data: room, error: roomError }, { data: playlist, error: playlistError }, { data: canManage, error: permissionError }] = await Promise.all([
       supabase.from('rooms').select('name,organization_id').eq('id', id).single(),
-      supabase.from('songs').select('id,title,artist,original_key,bpm,genre,composer,time_signature,description,copyright_info').is('deleted_at', null).order('title'),
       supabase.from('room_songs').select('source_song_id,snapshot,position').eq('room_id', id).order('position'),
       supabase.rpc('can_room_permission', { target_room: id, permission_key: 'manage_playlist' }),
     ])
-    if (roomError || libraryError || playlistError || permissionError || !room) setError(roomError?.message ?? libraryError?.message ?? playlistError?.message ?? permissionError?.message ?? 'Playlist could not be loaded.')
+    if (roomError || playlistError || permissionError || !room) setError(roomError?.message ?? playlistError?.message ?? permissionError?.message ?? 'Playlist could not be loaded.')
     else if (!canManage) { setRoomName(room.name); setCanEditPlaylist(false) }
     else {
+      const songScope = room.organization_id
+        ? `and(owner_id.eq.${user.id},organization_id.is.null),organization_id.eq.${room.organization_id},is_public.eq.true`
+        : `and(owner_id.eq.${user.id},organization_id.is.null),is_public.eq.true`
+      const { data: availableSongs, error: libraryError } = await supabase.from('songs').select('id,title,artist,original_key,bpm,genre,composer,time_signature,description,copyright_info').is('deleted_at', null).or(songScope).order('title')
+      if (libraryError) {
+        setError(libraryError.message)
+        setLoading(false)
+        return
+      }
       setCanEditPlaylist(true)
       setRoomName(room.name); setRoomOrganizationId(room.organization_id); setLibrary(availableSongs ?? [])
       const databaseItems = (playlist ?? []).map((item) => ({ source_song_id: item.source_song_id, snapshot: item.snapshot as SongSnapshot }))
@@ -506,7 +515,7 @@ export function RoomPlaylistPage() {
       setDraftReady(true)
     }
     setLoading(false)
-  }, [draftKey, id])
+  }, [draftKey, id, user?.id])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     if (loading || !draftReady || !draftKey) return
@@ -579,12 +588,12 @@ export function RoomPlaylistPage() {
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading playlist…</div>
   if (!canEditPlaylist) return <main className="song-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Back to room</Link></RoomTopbar><div className="song-content playlist-content"><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><section className="room-overview-panel playlist-access-message"><LockKeyhole size={20} /><h1>Playlist editing is limited.</h1><p>{error || 'Ask the room host for playlist editing access.'}</p><ButtonLink to={`/rooms/${id}`} variant="secondary">Return to room <ArrowUpRight size={14} /></ButtonLink></section></div></main>
-  return <main className="song-page room-playlist-print-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Done</Link></RoomTopbar><div className="song-content playlist-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName || 'Room'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><div className="playlist-heading"><div><h1>Build the set.</h1><p className="song-subtitle">Every item saves a snapshot of the song and its sections.</p></div><div className="playlist-heading-actions">{items.length > 0 && <button className="button button-secondary" type="button" onClick={() => window.print()}><Printer size={14} /> Print set / PDF</button>}<button className="button button-primary" onClick={() => void savePlaylist()} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : null} Save playlist <ArrowUpRight size={15} /></button></div></div><p className="playlist-draft-status" aria-live="polite">{saving ? 'Saving playlist to the room...' : playlistMatchesSaved && !draftSaved ? 'Playlist saved to the room and ready for a live session.' : draftSaved ? 'Draft saved on this device. Save the playlist to update the room.' : 'Unsaved changes. Saving a recovery draft on this device...'}</p>{error && <RoomError message={error} />}<SavedPlaylistControls roomName={roomName} organizationId={roomOrganizationId} userId={user?.id} items={items} onApply={setItems} /><div className="playlist-editor-grid"><section className="room-overview-panel playlist-current"><header><div><span className="panel-step">01</span><h2>Set order <span>{items.length}</span></h2></div></header>{items.length ? <ol className="playlist-items">{items.map((item, index) => <li key={`${item.source_song_id ?? 'song'}-${index}`}><span className="playlist-position">{String(index + 1).padStart(2, '0')}</span><div className="playlist-item-copy"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Artist not listed'} · {item.snapshot.sections.length} sections</small></div><div className="playlist-item-controls"><label className="playlist-key-control" title={item.snapshot.transpose_base?.original_key || item.snapshot.original_key ? undefined : "Set the song original key in the Song Library before transposing it."}><span className="sr-only">Song key</span><select disabled={!item.snapshot.transpose_base?.original_key && !item.snapshot.original_key} value={item.snapshot.original_key ?? ""} onChange={(event) => changeItemKey(index, event.target.value)} aria-label="Song key"><option value="">Choose key</option>{item.snapshot.original_key && ![...majorKeyOptions, ...minorKeyOptions].includes(item.snapshot.original_key) && <option value={item.snapshot.original_key}>{item.snapshot.original_key}</option>}<optgroup label="Major">{majorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select></label><button type="button" aria-label="Move song up" disabled={index === 0} onClick={() => moveItem(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move song down" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ChevronDown size={15} /></button><button type="button" aria-label="Remove song from playlist" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add library songs to start this set.</span></div>}</section><section className="room-overview-panel playlist-library"><header><div><span className="panel-step">02</span><h2>Song library</h2></div></header><label className="playlist-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search songs" /></label><div className="playlist-song-choices">{matches.length ? matches.map((song) => <div className="playlist-song-choice" key={song.id}><span className="choice-note"><Music2 size={15} /></span><div><b>{song.title}</b><small>{song.artist || 'Artist not listed'}{song.original_key ? ` · ${song.original_key}` : ''}</small></div><button type="button" aria-label={`Add ${song.title} to playlist`} onClick={() => void addSong(song)}><Plus size={15} /></button></div>) : <p className="playlist-no-results">No matching library songs.</p>}</div></section></div><div className="playlist-snapshot-note"><LockKeyhole size={15} /><p><b>Prepared songs are snapshots.</b><span>Changes to the original library song won’t alter this room’s saved set.</span></p></div></div><section className="room-playlist-print-sheet" aria-hidden="true"><header><p>PRAISELY WORSHIP SET</p><h1>{roomName || 'Worship set'}</h1><span>{items.length} {items.length === 1 ? 'song' : 'songs'} · Prepared room set</span></header>{items.map((item, index) => <article key={`${item.source_song_id ?? 'song'}-${index}`}><header><span>{String(index + 1).padStart(2, '0')}</span><div><h2>{item.snapshot.title}</h2><p>{item.snapshot.artist || 'Artist not listed'}{item.snapshot.original_key ? ` · Key ${item.snapshot.original_key}` : ''}{item.snapshot.bpm ? ` · ${item.snapshot.bpm} BPM` : ''}</p></div></header>{item.snapshot.sections.map((section, sectionIndex) => <section key={`${section.name}-${sectionIndex}`}><h3>{section.name}</h3>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p>Instrumental</p>}</section>)}</article>)}</section></main>
+  return <main className="song-page room-playlist-print-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Done</Link></RoomTopbar><div className="song-content playlist-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName || 'Room'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><div className="playlist-heading"><div><h1>Build the set.</h1><p className="song-subtitle">Every item saves a snapshot of the song and its sections.</p></div><div className="playlist-heading-actions">{items.length > 0 && <button className="button button-secondary" type="button" onClick={() => window.print()}><Printer size={14} /> Print set / PDF</button>}<button className="button button-primary" onClick={() => void savePlaylist()} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : null} Save playlist <ArrowUpRight size={15} /></button></div></div><p className="playlist-draft-status" aria-live="polite">{saving ? 'Saving playlist to the room...' : playlistMatchesSaved && !draftSaved ? 'Playlist saved to the room and ready for a live session.' : draftSaved ? 'Draft saved on this device. Save the playlist to update the room.' : 'Unsaved changes. Saving a recovery draft on this device...'}</p>{error && <RoomError message={error} />}<SavedPlaylistControls roomName={roomName} organizationId={roomOrganizationId} userId={user?.id} availableSongIds={library.map((song) => song.id)} items={items} onApply={setItems} /><div className="playlist-editor-grid"><section className="room-overview-panel playlist-current"><header><div><span className="panel-step">01</span><h2>Set order <span>{items.length}</span></h2></div></header>{items.length ? <ol className="playlist-items">{items.map((item, index) => <li key={`${item.source_song_id ?? 'song'}-${index}`}><span className="playlist-position">{String(index + 1).padStart(2, '0')}</span><div className="playlist-item-copy"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Artist not listed'} · {item.snapshot.sections.length} sections</small></div><div className="playlist-item-controls"><label className="playlist-key-control" title={item.snapshot.transpose_base?.original_key || item.snapshot.original_key ? undefined : "Set the song original key in the Song Library before transposing it."}><span className="sr-only">Song key</span><select disabled={!item.snapshot.transpose_base?.original_key && !item.snapshot.original_key} value={item.snapshot.original_key ?? ""} onChange={(event) => changeItemKey(index, event.target.value)} aria-label="Song key"><option value="">Choose key</option>{item.snapshot.original_key && ![...majorKeyOptions, ...minorKeyOptions].includes(item.snapshot.original_key) && <option value={item.snapshot.original_key}>{item.snapshot.original_key}</option>}<optgroup label="Major">{majorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select></label><button type="button" aria-label="Move song up" disabled={index === 0} onClick={() => moveItem(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move song down" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ChevronDown size={15} /></button><button type="button" aria-label="Remove song from playlist" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add library songs to start this set.</span></div>}</section><section className="room-overview-panel playlist-library"><header><div><span className="panel-step">02</span><h2>Song library</h2></div></header><label className="playlist-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search songs" /></label><div className="playlist-song-choices">{matches.length ? matches.map((song) => <div className="playlist-song-choice" key={song.id}><span className="choice-note"><Music2 size={15} /></span><div><b>{song.title}</b><small>{song.artist || 'Artist not listed'}{song.original_key ? ` · ${song.original_key}` : ''}</small></div><button type="button" aria-label={`Add ${song.title} to playlist`} onClick={() => void addSong(song)}><Plus size={15} /></button></div>) : <p className="playlist-no-results">No matching library songs.</p>}</div></section></div><div className="playlist-snapshot-note"><LockKeyhole size={15} /><p><b>Prepared songs are snapshots.</b><span>Changes to the original library song won’t alter this room’s saved set.</span></p></div></div><section className="room-playlist-print-sheet" aria-hidden="true"><header><p>PRAISELY WORSHIP SET</p><h1>{roomName || 'Worship set'}</h1><span>{items.length} {items.length === 1 ? 'song' : 'songs'} · Prepared room set</span></header>{items.map((item, index) => <article key={`${item.source_song_id ?? 'song'}-${index}`}><header><span>{String(index + 1).padStart(2, '0')}</span><div><h2>{item.snapshot.title}</h2><p>{item.snapshot.artist || 'Artist not listed'}{item.snapshot.original_key ? ` · Key ${item.snapshot.original_key}` : ''}{item.snapshot.bpm ? ` · ${item.snapshot.bpm} BPM` : ''}</p></div></header>{item.snapshot.sections.map((section, sectionIndex) => <section key={`${section.name}-${sectionIndex}`}><h3>{section.name}</h3>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p>Instrumental</p>}</section>)}</article>)}</section></main>
 }
 
 type PlaylistTemplateSummary = { id: string; name: string; organization_id: string | null; updated_at: string }
 
-function SavedPlaylistControls({ roomName, organizationId, userId, items, onApply }: { roomName: string; organizationId: string | null; userId?: string; items: PlaylistItem[]; onApply: (next: PlaylistItem[]) => void }) {
+function SavedPlaylistControls({ roomName, organizationId, userId, availableSongIds, items, onApply }: { roomName: string; organizationId: string | null; userId?: string; availableSongIds: string[]; items: PlaylistItem[]; onApply: (next: PlaylistItem[]) => void }) {
   const [templates, setTemplates] = useState<PlaylistTemplateSummary[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [shareWithOrganization, setShareWithOrganization] = useState(false)
@@ -596,7 +605,8 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
   const refresh = useCallback(async () => {
     if (!supabase || !userId) return
     const query = supabase.from('playlist_templates').select('id,name,organization_id,updated_at').order('updated_at', { ascending: false }).limit(100)
-    const { data, error: loadError } = await query.or(`owner_id.eq.${userId},organization_id.not.is.null`)
+    const scope = organizationId ? `owner_id.eq.${userId},organization_id.eq.${organizationId}` : `owner_id.eq.${userId}`
+    const { data, error: loadError } = await query.or(scope)
     if (loadError) { setError(loadError.message); return }
     setTemplates(data ?? [])
   }, [organizationId, userId])
@@ -609,6 +619,10 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
     const { data, error: loadError } = await supabase.from('playlist_template_songs').select('source_song_id,snapshot').eq('playlist_id', selectedId).order('position')
     setLoading(false)
     if (loadError) { setError(loadError.message); return }
+    if ((data ?? []).some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
+      setError('This template includes a song that is not available to this room. Choose another template or update its song list first.')
+      return
+    }
     onApply((data ?? []).map((item) => ({ source_song_id: item.source_song_id, snapshot: item.snapshot as SongSnapshot })))
     setMessage('Template loaded into this editor. Save the room playlist to apply it.')
   }
@@ -618,6 +632,11 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
     setLoading(true); setMessage(''); setError('')
     const { data: templateItems, error: loadError } = await supabase.from('playlist_template_songs').select('source_song_id,snapshot').eq('playlist_id', selectedTemplate.id).order('position')
     if (loadError) { setLoading(false); setError(loadError.message); return }
+    if ((templateItems ?? []).some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
+      setLoading(false)
+      setError('This template includes a song that is not available to this room, so it cannot be copied here.')
+      return
+    }
     const name = `Copy of ${selectedTemplate.name}`.slice(0, 120)
     const { data: newTemplateId, error: duplicateError } = await supabase.rpc('save_playlist_template', {
       p_name: name,
@@ -641,6 +660,10 @@ function SavedPlaylistControls({ roomName, organizationId, userId, items, onAppl
   async function saveTemplate(templateId: string | null, name: string) {
     if (!supabase || !userId || !items.length) return
     if (!name.trim()) { setError('Enter a name for the saved playlist.'); return }
+    if (items.some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
+      setError('Remove songs that are not available to this room before saving a template.')
+      return
+    }
     setSaving(true); setMessage(''); setError('')
     const { data, error: saveError } = await supabase.rpc('save_playlist_template', {
       p_name: name.trim(), p_description: null, p_organization_id: templateId && selectedTemplate?.organization_id ? selectedTemplate.organization_id : shareWithOrganization ? organizationId : null,

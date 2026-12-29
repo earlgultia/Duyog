@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDownLeft, ArrowLeft, ArrowRight, Check, CircleAlert, CircleUserRound, KeyRound, LoaderCircle, LockKeyhole, RefreshCw, Search, Shield, ShieldCheck, ShieldOff, UsersRound, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -7,6 +7,7 @@ import { useAuth } from '../auth/auth-provider'
 
 type PlatformUser = { id: string; email: string; createdAt: string; lastSignInAt: string | null; bannedUntil: string | null }
 type StatusAction = { account: PlatformUser; disabled: boolean }
+type PlatformNote = { id: string; title: string; body: string; created_at: string }
 
 async function serverErrorMessage(error: { message: string; context?: unknown }) {
   if (error.context instanceof Response) {
@@ -33,6 +34,14 @@ export function AdminPage() {
   const [error, setError] = useState('')
   const [action, setAction] = useState<StatusAction | null>(null)
   const [actionError, setActionError] = useState('')
+  const [notes, setNotes] = useState<PlatformNote[]>([])
+  const [noteTitle, setNoteTitle] = useState('')
+  const [noteBody, setNoteBody] = useState('')
+  const [noteLoading, setNoteLoading] = useState(false)
+  const [noteError, setNoteError] = useState('')
+  const [noteMessage, setNoteMessage] = useState('')
+  const [pendingNote, setPendingNote] = useState('')
+  const [confirmDeleteNote, setConfirmDeleteNote] = useState<PlatformNote | null>(null)
   const isSuperAdmin = user?.app_metadata?.platform_role === 'super_admin'
 
   const load = useCallback(async (nextPage: number) => {
@@ -47,7 +56,18 @@ export function AdminPage() {
     } finally { setLoading(false) }
   }, [])
 
-  useEffect(() => { if (isSuperAdmin) void load(1); else setLoading(false) }, [isSuperAdmin, load])
+  const loadNotes = useCallback(async () => {
+    if (!supabase || !isSuperAdmin) return
+    setNoteLoading(true); setNoteError('')
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke<{ notes: PlatformNote[] }>('platform-admin', { body: { action: 'list-notes' } })
+      if (invokeError) setNoteError(await serverErrorMessage(invokeError))
+      else setNotes(data?.notes ?? [])
+    } catch (loadError) { setNoteError(loadError instanceof Error ? loadError.message : 'Platform notes could not be loaded.') }
+    finally { setNoteLoading(false) }
+  }, [isSuperAdmin])
+
+  useEffect(() => { if (isSuperAdmin) { void load(1); void loadNotes() } else setLoading(false) }, [isSuperAdmin, load, loadNotes])
   useEffect(() => {
     if (!action) return
     const previousOverflow = document.body.style.overflow
@@ -73,6 +93,33 @@ export function AdminPage() {
     } finally { setPendingUser('') }
   }
 
+  async function publishNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || pendingNote) return
+    const title = noteTitle.trim()
+    const body = noteBody.trim()
+    if (!title || !body) { setNoteError('Add both a title and a message before publishing.'); return }
+    setPendingNote('publishing'); setNoteError(''); setNoteMessage('')
+    try {
+      const { error: invokeError } = await supabase.functions.invoke('platform-admin', { body: { action: 'publish-note', title, noteBody: body } })
+      if (invokeError) setNoteError(await serverErrorMessage(invokeError))
+      else { setNoteTitle(''); setNoteBody(''); setNoteMessage('Your note is published and will appear for users at their next login.'); await loadNotes() }
+    } catch (publishError) { setNoteError(publishError instanceof Error ? publishError.message : 'The note could not be published.') }
+    finally { setPendingNote('') }
+  }
+
+  async function deleteNote() {
+    if (!supabase || !confirmDeleteNote || pendingNote) return
+    const selected = confirmDeleteNote
+    setPendingNote(selected.id); setNoteError('')
+    try {
+      const { error: invokeError } = await supabase.functions.invoke('platform-admin', { body: { action: 'delete-note', noteId: selected.id } })
+      if (invokeError) setNoteError(await serverErrorMessage(invokeError))
+      else { setConfirmDeleteNote(null); setNoteMessage('Note deleted. It will no longer appear for users.'); await loadNotes() }
+    } catch (deleteError) { setNoteError(deleteError instanceof Error ? deleteError.message : 'The note could not be deleted.') }
+    finally { setPendingNote('') }
+  }
+
   return <main className="platform-console">
     <aside className="platform-sidebar"><Link className="platform-brand" to="/admin"><img src="/praisely-app-icon-v5-512.png" alt="" /><span><b>PRAISELY</b><small>PLATFORM OPERATIONS</small></span></Link><div className="platform-nav-label">ADMINISTRATION</div><div className="platform-nav-item active"><ShieldCheck size={16} /><span>Account access</span><span className="platform-nav-mark" /></div><div className="platform-sidebar-spacer" /><div className="platform-identity"><span className="platform-identity-icon"><KeyRound size={16} /></span><span><b>Super Admin</b><small>{user?.email || 'Administrator session'}</small></span><span className="platform-live-dot" /></div><Link className="platform-return" to="/dashboard"><ArrowDownLeft size={15} /> Return to Praisely</Link></aside>
     <section className="platform-main"><header className="platform-topbar"><div><span className="platform-breadcrumb">PRAISELY <i>/</i> PLATFORM</span><span className="platform-top-status"><span /> PRIVILEGED SESSION</span></div><span className="platform-top-email"><CircleUserRound size={16} />{user?.email}</span></header>
@@ -82,9 +129,12 @@ export function AdminPage() {
         <section className="platform-directory"><header className="platform-directory-heading"><div><p className="platform-kicker">DIRECTORY</p><h2>Platform accounts</h2><p>Manage regular user sign-in. Super Admin accounts stay protected.</p></div><label className="platform-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search email on this page" aria-label="Search accounts by email" /></label></header>
           {error && <div className="platform-error" role="alert"><CircleAlert size={17} /><div><b>Platform service returned an error</b><span>{error}</span>{/configured|secret|service.?role/i.test(error) && <small>Check Supabase → Edge Functions → Secrets for SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY, then redeploy platform-admin.</small>}</div></div>}
           {loading ? <div className="platform-loading"><LoaderCircle size={20} className="spin" /><span>Loading platform accounts…</span></div> : !error && <><div className="platform-table-head"><span>ACCOUNT</span><span>CREATED / LAST ACTIVE</span><span>ACCESS</span><span>CONTROL</span></div><div className="platform-account-list">{filtered.map((account) => { const disabled = Boolean(account.bannedUntil && new Date(account.bannedUntil).getTime() > Date.now()); return <article key={account.id}><span className="platform-account-avatar"><CircleUserRound size={17} /></span><div className="platform-account-email"><b>{account.email || 'Email unavailable'}</b><small>Account ID · {account.id.slice(0, 8)}</small></div><div className="platform-account-activity"><b>Joined {new Date(account.createdAt).toLocaleDateString()}</b><small>{account.lastSignInAt ? `Last active ${new Date(account.lastSignInAt).toLocaleDateString()}` : 'No sign-in recorded'}</small></div><span className={`platform-access-badge${disabled ? ' blocked' : ''}`}><span />{disabled ? 'Suspended' : 'Active'}</span><button type="button" className={`platform-account-action${disabled ? ' restore' : ''}`} onClick={() => { setAction({ account, disabled: !disabled }); setActionError('') }}>{disabled ? <Check size={14} /> : <ShieldOff size={14} />}{disabled ? 'Restore access' : 'Suspend'}</button></article> })}{!filtered.length && <div className="platform-empty"><Search size={19} /><b>No matching accounts</b><span>Try another email search or move to a different page.</span></div>}</div><footer className="platform-pagination"><span>Page {page} · {users.length} account{users.length === 1 ? '' : 's'} loaded</span><div><button type="button" disabled={page <= 1} onClick={() => void load(page - 1)}><ArrowLeft size={14} /> Previous</button><button type="button" disabled={users.length < 50} onClick={() => void load(page + 1)}>Next page <ArrowRight size={14} /></button></div></footer></>}
-        </section><p className="platform-security-note"><Shield size={14} /> Account actions are verified by the platform-admin Edge Function. Super Admin accounts cannot be suspended from this console.</p>
+        </section>
+        <section className="platform-notes"><header className="platform-notes-heading"><div><p className="platform-kicker">COMMUNICATIONS</p><h2>Note Post</h2><p>Publish an important note for regular users. It appears at every login until you delete it.</p></div><span className="platform-notes-count">{notes.length} ACTIVE NOTE{notes.length === 1 ? '' : 'S'}</span></header><div className="platform-notes-grid"><form className="platform-note-editor" onSubmit={(event) => void publishNote(event)}><label><span>Note title</span><input value={noteTitle} maxLength={120} onChange={(event) => setNoteTitle(event.target.value)} placeholder="For example: Service update" required /></label><label><span>Message</span><textarea value={noteBody} maxLength={5000} onChange={(event) => setNoteBody(event.target.value)} placeholder="Write the note users will see when they sign in." required rows={6} /></label><div className="platform-note-editor-footer"><small>{noteBody.length} / 5000</small><button type="submit" disabled={Boolean(pendingNote) || !noteTitle.trim() || !noteBody.trim()}>{pendingNote === 'publishing' ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}{pendingNote === 'publishing' ? 'Publishing…' : 'Publish note'}</button></div></form><div className="platform-note-list"><div className="platform-note-list-heading"><b>Published notes</b><button type="button" disabled={noteLoading} onClick={() => void loadNotes()}><RefreshCw size={13} className={noteLoading ? 'platform-refreshing' : ''} /> Refresh</button></div>{noteError && <div className="platform-error compact" role="alert"><CircleAlert size={15} /><span>{noteError}</span></div>}{noteMessage && <p className="platform-note-success" role="status"><Check size={14} />{noteMessage}</p>}{noteLoading ? <div className="platform-note-empty"><LoaderCircle size={16} className="spin" /> Loading notes…</div> : notes.length ? <ul>{notes.map((note) => <li key={note.id}><div><b>{note.title}</b><small>{new Date(note.created_at).toLocaleString()}</small><p>{note.body}</p></div><button type="button" className="platform-note-delete" disabled={Boolean(pendingNote)} onClick={() => { setConfirmDeleteNote(note); setNoteError(''); setNoteMessage('') }}>Delete note</button></li>)}</ul> : !noteError && <div className="platform-note-empty">No active notes. Publish a note to show it to signed-in users.</div>}</div></div></section>
+        <p className="platform-security-note"><Shield size={14} /> Account actions and note publishing are verified by the platform-admin Edge Function. Super Admin accounts cannot be suspended from this console.</p>
       </>}</div>
     </section>
     {action && createPortal(<div className="platform-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !pendingUser) setAction(null) }}><section className="platform-modal" role="dialog" aria-modal="true" aria-labelledby="platform-action-title"><button type="button" className="platform-modal-close" disabled={Boolean(pendingUser)} onClick={() => setAction(null)} aria-label="Close account action"><X size={17} /></button><span className={`platform-modal-icon${action.disabled ? ' suspend' : ' restore'}`}>{action.disabled ? <ShieldOff size={19} /> : <Check size={19} />}</span><p className="platform-kicker">PRIVILEGED ACCOUNT ACTION</p><h2 id="platform-action-title">{action.disabled ? 'Suspend this account?' : 'Restore account access?'}</h2><p>{action.disabled ? 'This user will be unable to sign in until an administrator restores access.' : 'This user will be able to sign in to Praisely again.'}</p><div className="platform-target-account"><CircleUserRound size={17} /><b>{action.account.email || 'Email unavailable'}</b></div>{actionError && <div className="platform-error compact" role="alert"><CircleAlert size={16} /><span>{actionError}</span></div>}<div className="platform-modal-actions"><button type="button" disabled={Boolean(pendingUser)} onClick={() => setAction(null)}>Cancel</button><button type="button" className={action.disabled ? 'danger' : 'confirm'} disabled={Boolean(pendingUser)} onClick={() => void applyStatusAction()}>{pendingUser ? <LoaderCircle size={15} className="spin" /> : action.disabled ? <ShieldOff size={15} /> : <Check size={15} />}{pendingUser ? 'Applying…' : action.disabled ? 'Suspend account' : 'Restore access'}</button></div></section></div>, document.body)}
+    {confirmDeleteNote && createPortal(<div className="platform-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !pendingNote) setConfirmDeleteNote(null) }}><section className="platform-modal" role="dialog" aria-modal="true" aria-labelledby="platform-note-delete-title"><button type="button" className="platform-modal-close" disabled={Boolean(pendingNote)} onClick={() => setConfirmDeleteNote(null)} aria-label="Close note deletion"><X size={17} /></button><span className="platform-modal-icon suspend"><CircleAlert size={19} /></span><p className="platform-kicker">REMOVE USER NOTICE</p><h2 id="platform-note-delete-title">Delete this note?</h2><p>Users will stop seeing this note as soon as it is deleted.</p><div className="platform-target-account"><b>{confirmDeleteNote.title}</b></div>{noteError && <div className="platform-error compact" role="alert"><CircleAlert size={16} /><span>{noteError}</span></div>}<div className="platform-modal-actions"><button type="button" disabled={Boolean(pendingNote)} onClick={() => setConfirmDeleteNote(null)}>Keep note</button><button type="button" className="danger" disabled={Boolean(pendingNote)} onClick={() => void deleteNote()}>{pendingNote ? <LoaderCircle size={15} className="spin" /> : null}{pendingNote ? 'Deleting…' : 'Delete note'}</button></div></section></div>, document.body)}
   </main>
 }

@@ -257,3 +257,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 145 protected organization deletion: the danger zone is at the bottom of organization details, with a yes/no confirmation followed by current account password verification before deletion.
 
 - [x] Phase 146 protected account deactivation: the profile action uses a yes/no confirmation and current password verification before calling the authenticated Supabase function, then signs the user out.
+
+- [x] Phase 147 Super Admin note posts: platform administrators can publish and delete persistent notes, while signed-in regular users receive a dismissible note popup on each login until the admin deletes it.

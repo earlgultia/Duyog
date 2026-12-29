@@ -21,16 +21,59 @@ Deno.serve(async (request) => {
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   if (!url || !anonKey || !serviceKey) return json(500, { error: 'Platform administration is not configured.' })
 
-  let body: { action?: unknown; page?: unknown; userId?: unknown; disabled?: unknown }
+  let body: { action?: unknown; page?: unknown; userId?: unknown; disabled?: unknown; title?: unknown; noteBody?: unknown; noteId?: unknown }
   try { body = await request.json() } catch { return json(400, { error: 'Request body must be JSON.' }) }
 
   try {
     const authClient = createClient(url, anonKey, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } } })
     const { data: { user }, error: authError } = await authClient.auth.getUser(token)
     if (authError || !user) return json(401, { error: 'Your sign-in could not be verified. Sign out, sign back in, and retry.' })
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+    if (body.action === 'list-active-notes') {
+      const { data, error } = await admin.from('platform_notes').select('id,title,body,created_at').order('created_at', { ascending: false }).limit(50)
+      if (error) {
+        console.error('platform-admin list-active-notes failed', error.message)
+        return json(502, { error: `Published notes could not be loaded: ${error.message}` })
+      }
+      return json(200, { notes: data ?? [] })
+    }
+
     if (user.app_metadata?.platform_role !== 'super_admin') return json(403, { error: 'This operation is restricted to Super Admin accounts. Sign out and back in after the role is assigned.' })
 
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    if (body.action === 'list-notes') {
+      const { data, error } = await admin.from('platform_notes').select('id,title,body,created_at').order('created_at', { ascending: false }).limit(100)
+      if (error) {
+        console.error('platform-admin list-notes failed', error.message)
+        return json(502, { error: `Platform notes could not be loaded: ${error.message}` })
+      }
+      return json(200, { notes: data ?? [] })
+    }
+
+    if (body.action === 'publish-note') {
+      if (typeof body.title !== 'string' || typeof body.noteBody !== 'string') return json(400, { error: 'A note title and message are required.' })
+      const title = body.title.trim()
+      const noteBody = body.noteBody.trim()
+      if (title.length < 1 || title.length > 120) return json(400, { error: 'The title must be between 1 and 120 characters.' })
+      if (noteBody.length < 1 || noteBody.length > 5000) return json(400, { error: 'The note must be between 1 and 5000 characters.' })
+      const { data, error } = await admin.from('platform_notes').insert({ title, body: noteBody, created_by: user.id }).select('id,title,body,created_at').single()
+      if (error) {
+        console.error('platform-admin publish-note failed', error.message)
+        return json(502, { error: `The note could not be published: ${error.message}` })
+      }
+      return json(201, { note: data })
+    }
+
+    if (body.action === 'delete-note') {
+      if (typeof body.noteId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.noteId)) return json(400, { error: 'A valid note id is required.' })
+      const { data, error } = await admin.from('platform_notes').delete().eq('id', body.noteId).select('id').maybeSingle()
+      if (error) {
+        console.error('platform-admin delete-note failed', error.message)
+        return json(502, { error: `The note could not be deleted: ${error.message}` })
+      }
+      if (!data) return json(404, { error: 'That note no longer exists. Refresh the list and try again.' })
+      return json(200, { success: true, id: data.id })
+    }
 
     if (body.action === 'list-users') {
       const page = Number.isInteger(body.page) ? Math.max(1, Math.min(1000, Number(body.page))) : 1

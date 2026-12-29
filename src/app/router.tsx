@@ -5,6 +5,7 @@ import { ButtonLink } from '../components/ui/button'
 import { AppShell } from '../components/shared/app-shell'
 import { PwaStatus } from '../components/shared/pwa-status'
 import { InstallAppButton } from '../components/shared/install-app-button'
+import { PlatformNotePopup } from '../features/admin/platform-note-popup'
 import { AuthProvider, useAuth } from '../features/auth/auth-provider'
 import { ProtectedRoute } from '../features/auth/protected-route'
 
@@ -145,7 +146,7 @@ function MobileBottomNav() {
   return <nav className="mobile-bottom-nav" aria-label="Main navigation">{items.map(({ to, label, icon: Icon }) => { const active = pathname === to || pathname.startsWith(`${to}/`); const prefetch = () => prefetchRoute(to); return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onPointerEnter={prefetch} onFocus={prefetch} onTouchStart={prefetch}><Icon size={18} strokeWidth={active ? 2.2 : 1.7} /><span>{label}</span></Link> })}</nav>
 }
 
-function RootLayout() { return <><Outlet /><MobileBottomNav /></> }
+function RootLayout() { return <><Outlet /><MobileBottomNav /><PlatformNotePopup /></> }
 
 export const router = createBrowserRouter([
   { element: <RootLayout />, children: [

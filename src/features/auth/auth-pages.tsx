@@ -121,7 +121,41 @@ export function LoginPage() {
     if (oauthError) { setGooglePending(false); setError(oauthError.message) }
   }
 
-  return <AuthFrame><div className="login-card-stage"><Music2 className="login-music-floater login-music-floater-one" aria-hidden="true" /><AudioLines className="login-music-floater login-music-floater-two" aria-hidden="true" /><Music2 className="login-music-floater login-music-floater-three" aria-hidden="true" /><section className="login-card login-page-card">{!isStandalonePwa() && <Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link>}<div className="login-brand-lockup"><Link className="login-card-brand login-page-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><p className="login-tagline">Your songs. His glory.</p></div><form className="auth-form" onSubmit={submit} noValidate><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setNeedsConfirmation(false); setConfirmationMessage(''); setConfirmationError('') }} placeholder="you@example.com" /></Field><Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" /></Field><div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>{error && <AuthNotice kind="error">{error}</AuthNotice>}{needsConfirmation && <div className="login-confirmation-recovery"><button type="button" className="button button-secondary" disabled={resendingConfirmation} onClick={() => void resendConfirmation()}>{resendingConfirmation && <LoaderCircle className="spin" size={14} />} {resendingConfirmation ? 'Sending confirmation...' : 'Resend confirmation email'}</button>{confirmationError && <AuthNotice kind="error">{confirmationError}</AuthNotice>}{confirmationMessage && <AuthNotice kind="success">{confirmationMessage}</AuthNotice>}</div>}<button className="button button-primary auth-submit" disabled={pending || googlePending}>{pending ? <LoaderCircle className="spin" size={16} /> : null} Sign in <ArrowUpRight size={16} /></button><p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p></form><div className="oauth-divider"><span>OR</span></div><button className="button button-google" onClick={() => void continueWithGoogle()} disabled={pending || googlePending}>{googlePending ? <LoaderCircle className="spin" size={17} /> : <GoogleMark />} Continue with Google</button><p className="auth-switch">New to Praisely? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p></section></div></AuthFrame>
+  return (
+    <AuthFrame>
+      <div className="login-card-stage">
+        <Music2 className="login-music-floater login-music-floater-one" aria-hidden="true" />
+        <AudioLines className="login-music-floater login-music-floater-two" aria-hidden="true" />
+        <Music2 className="login-music-floater login-music-floater-three" aria-hidden="true" />
+        <AudioLines className="login-music-floater login-music-floater-four" aria-hidden="true" />
+        <Music2 className="login-music-floater login-music-floater-five" aria-hidden="true" />
+        <AudioLines className="login-music-floater login-music-floater-six" aria-hidden="true" />
+        <section className="login-card login-page-card">
+          {!isStandalonePwa() && <Link className="auth-back" to="/"><ArrowLeft size={15} /> Home</Link>}
+          <div className="login-brand-lockup">
+            <Link className="login-card-brand login-page-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link>
+            <p className="login-tagline">Your songs. His glory.</p>
+          </div>
+          <form className="auth-form" onSubmit={submit} noValidate>
+            <Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setNeedsConfirmation(false); setConfirmationMessage(''); setConfirmationError('') }} /></Field>
+            <Field label="Password"><PasswordInput autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
+            <div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>
+            {error && <AuthNotice kind="error">{error}</AuthNotice>}
+            {needsConfirmation && <div className="login-confirmation-recovery"><button type="button" className="button button-secondary" disabled={resendingConfirmation} onClick={() => void resendConfirmation()}>{resendingConfirmation && <LoaderCircle className="spin" size={14} />} {resendingConfirmation ? 'Sending confirmation...' : 'Resend confirmation email'}</button>{confirmationError && <AuthNotice kind="error">{confirmationError}</AuthNotice>}{confirmationMessage && <AuthNotice kind="success">{confirmationMessage}</AuthNotice>}</div>}
+            <button className="button button-primary auth-submit login-sign-in" disabled={pending || googlePending}>
+              <span className="login-sign-in-mark" aria-hidden="true">{pending ? <LoaderCircle className="spin" size={16} /> : <Music2 size={17} strokeWidth={2.2} />}</span>
+              <span className="login-sign-in-label">Sign in</span>
+              <span className="login-sign-in-equalizer" aria-hidden="true"><i /><i /><i /><i /></span>
+            </button>
+            <p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p>
+          </form>
+          <div className="oauth-divider"><span>OR</span></div>
+          <button className="button button-google" onClick={() => void continueWithGoogle()} disabled={pending || googlePending}>{googlePending ? <LoaderCircle className="spin" size={17} /> : <GoogleMark />} Continue with Google</button>
+          <p className="auth-switch">New to Praisely? <Link to={`/register${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Create an account</Link></p>
+        </section>
+      </div>
+    </AuthFrame>
+  )
 }
 
 function GoogleMark() {

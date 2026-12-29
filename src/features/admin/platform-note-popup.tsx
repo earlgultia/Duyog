@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, ArrowRight, BellRing, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase/client'
+import './platform-console.css'
 import { useAuth } from '../auth/auth-provider'
 
 type PublishedNote = { id: string; title: string; body: string; created_at: string }

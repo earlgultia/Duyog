@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronUp, CirclePlus, Copy, LoaderCircle, Music2, Pencil, Plus, Printer, Search, Star, Trash2 } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronUp, CirclePlus, Copy, LoaderCircle, Music2, Pencil, Plus, Printer, Search, Star, Trash2, X } from 'lucide-react'
 import { z } from 'zod'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
@@ -265,6 +266,7 @@ export function SongDetailPage() {
   const [error, setError] = useState('')
   const [showChords, setShowChords] = useState(true)
   const [deleting, setDeleting] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [canEdit, setCanEdit] = useState(false)
@@ -305,12 +307,21 @@ export function SongDetailPage() {
   }, [id, load])
 
   async function deleteSong() {
-    if (!supabase || !song || !window.confirm(`Move “${song.title}” out of your library?`)) return
-    setDeleting(true)
-    const { error: deleteError } = await supabase.from('songs').update({ deleted_at: new Date().toISOString() }).eq('id', song.id)
-    setDeleting(false)
-    if (deleteError) setError(deleteError.message)
-    else navigate('/songs')
+    if (!supabase || !song || !isOwner || deleting) return
+    setError('')
+    setConfirmDelete(true)
+  }
+
+  async function confirmDeleteSong() {
+    if (!supabase || !song || !isOwner || deleting) return
+    setDeleting(true); setError('')
+    try {
+      const { data, error: deleteError } = await supabase.from('songs').update({ deleted_at: new Date().toISOString() }).eq('id', song.id).is('deleted_at', null).select('id').maybeSingle()
+      if (deleteError) setError(deleteError.message)
+      else if (!data) setError('This song has already moved out of your active library. Refresh to check its current status.')
+      else { setConfirmDelete(false); navigate('/songs') }
+    } catch (deleteError) { setError(deleteError instanceof Error ? deleteError.message : 'Could not move this song out of your library.') }
+    finally { setDeleting(false) }
   }
 
   async function toggleFavorite() {
@@ -370,5 +381,6 @@ export function SongDetailPage() {
       <div className="detail-section-title"><h2>Song sections <span>{String(sections.length).padStart(2, '0')}</span></h2>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="ghost"><Pencil size={14} /> Edit sections</ButtonLink>}</div>
       {sections.length ? <div className="detail-section-list">{sections.map((section, index) => <article className="detail-section-card" key={section.id}><div className="detail-section-head"><span>{String(index + 1).padStart(2, '0')}</span><h3>{section.name}</h3></div>{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} /> : <p className="preview-empty">Instrumental or empty section</p>}</article>)}</div> : <div className="song-empty compact"><Music2 size={20} /><p>This song has no sections yet.</p>{isOwner && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary">Add sections</ButtonLink>}</div>}
     </div>
+    {confirmDelete && createPortal(<div className="org-member-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !deleting) setConfirmDelete(false) }}><section className="org-member-confirm" role="dialog" aria-modal="true" aria-labelledby="song-remove-confirm-title"><button type="button" className="org-delete-close" disabled={deleting} onClick={() => setConfirmDelete(false)} aria-label="Close song removal confirmation"><X size={17} /></button><span className="org-member-confirm-icon"><Music2 size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> SONG LIBRARY</p><h2 id="song-remove-confirm-title">Move this song out of your library?</h2><p><strong>{song.title}</strong> will move to Recently Deleted. You can restore it later from the Song Library.</p>{error && <div className="song-error" role="alert">{error}</div>}<div className="org-member-confirm-actions"><button type="button" className="button button-secondary" disabled={deleting} onClick={() => { setConfirmDelete(false); setError('') }}>Keep song</button><button type="button" className="button button-danger" disabled={deleting} onClick={() => void confirmDeleteSong()}>{deleting ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />}{deleting ? 'Moving song…' : 'Move to Recently Deleted'}</button></div></section></div>, document.body)}
   </main>
 }

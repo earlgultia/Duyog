@@ -47,6 +47,12 @@ For the Super Admin audit history, apply `migrations/202612270043_platform_admin
 
 For organization song sharing in room playlists and reusable templates, after migrations through 043 have succeeded, open `migrations/202612270044_room_playlist_song_scope.sql`, paste the entire file into a new SQL Editor query, and run it. This limits playlists and templates to the current user’s personal songs, public songs, and songs shared with the matching organization; the database enforces the same rule when they are saved.
 
+To let every organization member share their own personal-library songs, open `migrations/202612270045_member_song_sharing.sql` after migration 044, paste the complete file into a new SQL Editor query, and run it. The song stays owned by the member who created it. The database verifies both organization membership and song ownership before sharing.
+
+To let song owners or organization managers remove a shared song without deleting it, open `migrations/202612270046_unshare_organization_song.sql` after migration 045, paste the complete file into a new SQL Editor query, and run it. The song returns to its owner’s personal library.
+
+To let organization members request or join organization rooms according to each room’s approval setting, open `migrations/202612270047_request_organization_room_access.sql` after migration 046, paste the complete file into a new SQL Editor query, and run it. Rooms requiring approval create a pending request; rooms open to organization members grant room membership. A declined request always returns to the manager approval queue.
+
 Migration 007 creates a policy on Supabase-managed `realtime.messages`. RLS is already enabled on that table, so the migration intentionally does not run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` against it. Migration 015 limits private session broadcasts to active session participants. Migration 017 lets active room members rejoin after leaving voluntarily, while a manager-removed participant must contact the host. Migration 016 sets a default invitation expiry; hosts can still choose a different duration for an individual invitation.
 
 After the migrations and after you have registered a development account, you can optionally run `seed.sql`. First replace its example email with your own confirmed account email. The seed is for development only and adds an empty demo song with no copied lyrics.

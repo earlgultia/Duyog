@@ -273,3 +273,49 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 153 organization song sharing: organization managers can search their unshared personal songs, choose one to add, and share it with its existing lyrics and chords through the permission-checked song save RPC.
 
 - [x] Phase 154 organization content scope: room playlist choices and reusable templates include personal/public songs or songs from their matching organization; the database enforces that scope when saved.
+
+- [x] Phase 155 member song sharing: any organization member can select and share a personal song they own; the song remains attributed to its creator and the server validates membership and ownership.
+
+- [x] Phase 156 organization song unsharing: song owners and organization managers can remove a song from the shared library with confirmation; the song remains in its owner’s personal library.
+
+- [x] Phase 157 shared song attribution: organization song listings show the contributing member’s display name and profile image so teams can identify song ownership at a glance.
+
+- [x] Phase 158 organization song search: shared libraries can be searched by title, artist, key, and contributor, with a result count and a clear-search action for larger catalogs.
+
+- [x] Phase 159 organization membership confirmations: leaving an organization or removing a member uses a mobile-friendly confirmation modal that explains organization access and preserves separate room membership.
+
+- [x] Phase 160 organization room access handoff: organization members can request a room with host approval or join immediately when its room setting allows it; declined requests still require manager approval when retried.
+
+- [x] Phase 161 organization room action consistency: the Organization detail page now offers the same request, join, pending, retry, and open-room states as the Rooms page.
+
+- [x] Phase 162 organization request cancellation: members can cancel a pending organization-room access request directly from the Organization page; the room returns to the request or join state.
+
+- [x] Phase 163 organization room access freshness: the Organization page refreshes a member’s room status immediately when their request is created, canceled, approved, or declined through Realtime.
+
+- [x] Phase 164 organization room retry consistency: retrying a declined organization-room request from the Rooms page now goes through the same membership-checked RPC as the Organization page, and open-to-members rooms become active immediately if their access setting changed.
+
+- [x] Phase 165 room request cancellation confirmation: pending room requests can be canceled through a Praisely-styled, mobile-safe confirmation dialog, and the UI reports if the request changed before cancellation completed.
+
+- [x] Phase 166 room member removal confirmation: hosts and authorized co-hosts see a mobile-safe confirmation before removing a room member; confirming removes an active session participant first, then clears room membership.
+
+- [x] Phase 167 room lifecycle confirmations: archiving, leaving, and permanently deleting a room now use the same mobile-safe in-app confirmation flow, show action errors inside the dialog, and preserve playlist/session cleanup behavior.
+
+- [x] Phase 168 playlist template deletion confirmation: deleting a reusable set now uses a mobile-safe confirmation dialog that explains saved room playlists keep their song snapshots; database errors remain visible in the dialog for retry.
+
+- [x] Phase 169 organization room request cancellation confirmation: canceling a pending request from an Organization page now matches the Rooms page dialog and verifies the pending row was actually removed before showing success.
+
+- [x] Phase 170 invitation retry consistency: a declined organization-room request retried from its original invitation page now uses the membership-checked organization access RPC, while private-room retries keep their invitation flow.
+
+- [x] Phase 171 room invitation revocation confirmation: hosts confirm before revoking an active QR/link invitation; the app verifies the link was still active and explains that existing room members keep access.
+
+- [x] Phase 172 shared playlist ownership and cleanup: organization template listings identify the contributing member and profile image; template owners and organization managers can remove a shared template with a confirmation that preserves room playlist snapshots.
+
+- [x] Phase 173 shared template room handoff: organization members can choose an accessible organization room from a shared template and open its playlist editor with that template selected for review and loading.
+
+- [x] Phase 174 playlist template replacement safety: loading a reusable set over an existing playlist draft asks for confirmation, explains that only the editor draft changes until saved, and keeps the confirmation open if loading fails.
+
+- [x] Phase 175 live session confirmations: ending a session, removing or restoring a participant, and leaving a session use Praisely-styled mobile confirmations with clear effects and visible action errors.
+
+- [x] Phase 176 live session request decline safety: declining a pending room join request requires confirmation and checks that the request remains pending; network and stale-request errors remain visible for the host.
+
+- [x] Phase 177 song removal confirmation: moving a song out of the active library requires confirmation, explains it can be restored from Recently Deleted, and verifies the song was still active before moving it.

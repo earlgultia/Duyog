@@ -5,8 +5,6 @@ import { ButtonLink } from '../components/ui/button'
 import { AppShell } from '../components/shared/app-shell'
 import { PwaStatus } from '../components/shared/pwa-status'
 import { InstallAppButton } from '../components/shared/install-app-button'
-import { PlatformNotePopup } from '../features/admin/platform-note-popup'
-import '../features/admin/platform-console.css'
 import { AuthProvider, useAuth } from '../features/auth/auth-provider'
 import { ProtectedRoute } from '../features/auth/protected-route'
 
@@ -43,6 +41,7 @@ const DashboardPage = lazy(() => import('../features/profile/profile-pages').the
 const ProfilePage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.ProfilePage })))
 const ServiceCalendarPage = lazy(() => import('../features/profile/profile-pages').then((module) => ({ default: module.ServiceCalendarPage })))
 const AdminPage = lazy(() => import('../features/admin/admin-page').then((module) => ({ default: module.AdminPage })))
+const PlatformNotePopup = lazy(() => import('../features/admin/platform-note-popup').then((module) => ({ default: module.PlatformNotePopup })))
 const TermsPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.TermsPage })))
 const PrivacyPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.PrivacyPage })))
 
@@ -147,7 +146,7 @@ function MobileBottomNav() {
   return <nav className="mobile-bottom-nav" aria-label="Main navigation">{items.map(({ to, label, icon: Icon }) => { const active = pathname === to || pathname.startsWith(`${to}/`); const prefetch = () => prefetchRoute(to); return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onPointerEnter={prefetch} onFocus={prefetch} onTouchStart={prefetch}><Icon size={18} strokeWidth={active ? 2.2 : 1.7} /><span>{label}</span></Link> })}</nav>
 }
 
-function RootLayout() { return <><Outlet /><MobileBottomNav /><PlatformNotePopup /></> }
+function RootLayout() { return <><Outlet /><MobileBottomNav /><Suspense fallback={null}><PlatformNotePopup /></Suspense></> }
 
 export const router = createBrowserRouter([
   { element: <RootLayout />, children: [

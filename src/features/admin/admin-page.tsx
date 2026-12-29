@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, LoaderCircle, Search, ShieldCheck, UserRoundCog } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeft, ArrowRight, Check, CircleAlert, CircleUserRound, KeyRound, LoaderCircle, LockKeyhole, RefreshCw, Search, Shield, ShieldCheck, ShieldOff, UsersRound, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
 
 type PlatformUser = { id: string; email: string; createdAt: string; lastSignInAt: string | null; bannedUntil: string | null }
+type StatusAction = { account: PlatformUser; disabled: boolean }
 
 async function serverErrorMessage(error: { message: string; context?: unknown }) {
   if (error.context instanceof Response) {
-    try { const body = await error.context.clone().json() as { error?: string }; if (body.error) return body.error } catch { /* Keep the SDK message. */ }
+    try {
+      const contentType = error.context.headers.get('content-type') ?? ''
+      if (contentType.includes('json')) {
+        const body = await error.context.clone().json() as { error?: string; message?: string }
+        if (body.error || body.message) return body.error || body.message || error.message
+      }
+      const body = await error.context.clone().text()
+      if (body.trim()) return body.trim().slice(0, 500)
+    } catch { /* Keep the SDK message when the response cannot be read. */ }
   }
   return error.message
 }
@@ -21,30 +31,60 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [pendingUser, setPendingUser] = useState('')
   const [error, setError] = useState('')
+  const [action, setAction] = useState<StatusAction | null>(null)
+  const [actionError, setActionError] = useState('')
   const isSuperAdmin = user?.app_metadata?.platform_role === 'super_admin'
 
   const load = useCallback(async (nextPage: number) => {
-    if (!supabase) { setError('Connect Supabase to open platform administration.'); setLoading(false); return }
+    if (!supabase) { setError('Supabase is not connected. Check the deployment environment configuration.'); setLoading(false); return }
     setLoading(true); setError('')
-    const { data, error: invokeError } = await supabase.functions.invoke<{ users: PlatformUser[] }>('platform-admin', { body: { action: 'list-users', page: nextPage } })
-    if (invokeError) setError(await serverErrorMessage(invokeError))
-    else { setUsers(data?.users ?? []); setPage(nextPage) }
-    setLoading(false)
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke<{ users: PlatformUser[] }>('platform-admin', { body: { action: 'list-users', page: nextPage } })
+      if (invokeError) setError(await serverErrorMessage(invokeError))
+      else { setUsers(data?.users ?? []); setPage(nextPage) }
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'The platform service could not load accounts.')
+    } finally { setLoading(false) }
   }, [])
 
   useEffect(() => { if (isSuperAdmin) void load(1); else setLoading(false) }, [isSuperAdmin, load])
+  useEffect(() => {
+    if (!action) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !pendingUser) setAction(null) }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', closeOnEscape) }
+  }, [action, pendingUser])
   const filtered = useMemo(() => users.filter((account) => account.email.toLowerCase().includes(query.trim().toLowerCase())), [users, query])
+  const suspendedCount = users.filter((account) => Boolean(account.bannedUntil && new Date(account.bannedUntil).getTime() > Date.now())).length
+  const activeCount = users.length - suspendedCount
 
-  async function setDisabled(account: PlatformUser, disabled: boolean) {
-    if (!supabase || pendingUser || !window.confirm(`${disabled ? 'Suspend' : 'Restore'} sign-in for ${account.email}?`)) return
-    setPendingUser(account.id); setError('')
-    const { error: invokeError } = await supabase.functions.invoke('platform-admin', { body: { action: 'set-user-status', userId: account.id, disabled } })
-    setPendingUser('')
-    if (invokeError) setError(await serverErrorMessage(invokeError))
-    else await load(page)
+  async function applyStatusAction() {
+    if (!supabase || !action || pendingUser) return
+    const selected = action
+    setPendingUser(selected.account.id); setActionError('')
+    try {
+      const { error: invokeError } = await supabase.functions.invoke('platform-admin', { body: { action: 'set-user-status', userId: selected.account.id, disabled: selected.disabled } })
+      if (invokeError) setActionError(await serverErrorMessage(invokeError))
+      else { setAction(null); await load(page) }
+    } catch (statusError) {
+      setActionError(statusError instanceof Error ? statusError.message : 'The account status could not be changed.')
+    } finally { setPendingUser('') }
   }
 
-  return <main className="song-page"><header className="song-topbar"><Link className="brand" to="/dashboard"><img className="app-brand-icon" src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><nav><Link to="/dashboard">Workspace</Link><span>Platform administration</span></nav></header><div className="song-content admin-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> PLATFORM CONTROL</p><h1>Administration.</h1><p className="song-subtitle">Review account access and restore or suspend sign-in for regular users.</p>
-    {!isSuperAdmin ? <section className="admin-denied"><span><ShieldCheck size={20} /></span><h2>Super administrator access required.</h2><p>This screen is protected by the platform-admin Edge Function. Ask your Supabase project administrator to assign the platform role to your account.</p></section> : <><div className="admin-user-toolbar"><label className="song-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter this page by email" /></label><span>Page {page} · {users.length} accounts loaded</span></div>{error && <div className="song-error" role="alert">{error}</div>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading accounts…</div> : <><div className="admin-user-list">{filtered.map((account) => { const disabled = Boolean(account.bannedUntil && new Date(account.bannedUntil).getTime() > Date.now()); return <article key={account.id}><span className="admin-user-icon"><UserRoundCog size={16} /></span><div className="admin-user-copy"><b>{account.email || 'Email unavailable'}</b><small>Joined {new Date(account.createdAt).toLocaleDateString()}{account.lastSignInAt ? ` · last seen ${new Date(account.lastSignInAt).toLocaleDateString()}` : ' · has not signed in'}</small></div><span className={`member-status ${disabled ? '' : 'status-active'}`}>{disabled ? 'Suspended' : 'Active'}</span><button className={`button ${disabled ? 'button-secondary' : 'button-ghost'} member-remove`} disabled={pendingUser === account.id} onClick={() => void setDisabled(account, !disabled)}>{pendingUser === account.id ? <LoaderCircle className="spin" size={14} /> : null}{disabled ? 'Restore access' : 'Suspend'}</button></article> })}{!filtered.length && <p className="admin-empty">No accounts match this email on the current page.</p>}</div><div className="admin-pagination"><button className="button button-secondary" disabled={page <= 1 || loading} onClick={() => void load(page - 1)}><ArrowLeft size={14} /> Previous page</button><button className="button button-secondary" disabled={users.length < 50 || loading} onClick={() => void load(page + 1)}>Next page <ArrowRight size={14} /></button></div></>}</>}
-  </div></main>
+  return <main className="platform-console">
+    <aside className="platform-sidebar"><Link className="platform-brand" to="/admin"><img src="/praisely-app-icon-v5-512.png" alt="" /><span><b>PRAISELY</b><small>PLATFORM OPERATIONS</small></span></Link><div className="platform-nav-label">ADMINISTRATION</div><div className="platform-nav-item active"><ShieldCheck size={16} /><span>Account access</span><span className="platform-nav-mark" /></div><div className="platform-sidebar-spacer" /><div className="platform-identity"><span className="platform-identity-icon"><KeyRound size={16} /></span><span><b>Super Admin</b><small>{user?.email || 'Administrator session'}</small></span><span className="platform-live-dot" /></div><Link className="platform-return" to="/dashboard"><ArrowDownLeft size={15} /> Return to Praisely</Link></aside>
+    <section className="platform-main"><header className="platform-topbar"><div><span className="platform-breadcrumb">PRAISELY <i>/</i> PLATFORM</span><span className="platform-top-status"><span /> PRIVILEGED SESSION</span></div><span className="platform-top-email"><CircleUserRound size={16} />{user?.email}</span></header>
+      <div className="platform-content">{!isSuperAdmin ? <section className="platform-access-denied"><span><LockKeyhole size={21} /></span><p className="platform-kicker">RESTRICTED CONSOLE · 403</p><h1>Administrator access required.</h1><p>This platform console and its account controls are reserved for a verified Super Admin. Ask the Supabase project owner to assign the platform role to your account.</p><Link to="/dashboard" className="platform-secondary-link"><ArrowLeft size={15} /> Return to Praisely</Link></section> : <>
+        <div className="platform-heading"><div><p className="platform-kicker"><span /> SUPER ADMIN CONTROL ROOM</p><h1>Account access</h1><p>Review platform accounts and control sign-in availability.</p></div><button className="platform-refresh" type="button" disabled={loading} onClick={() => void load(page)}><RefreshCw size={15} className={loading ? 'platform-refreshing' : ''} /> Refresh data</button></div>
+        <section className="platform-metrics" aria-label="Account totals"><article><span className="platform-metric-icon"><UsersRound size={17} /></span><div><small>ACCOUNTS ON PAGE</small><b>{loading ? '—' : users.length}</b><span>Page {page} · up to 50</span></div></article><article><span className="platform-metric-icon active"><Check size={17} /></span><div><small>ACTIVE ACCESS</small><b>{loading ? '—' : activeCount}</b><span>Sign-in currently enabled</span></div></article><article><span className="platform-metric-icon suspended"><ShieldOff size={17} /></span><div><small>SUSPENDED ACCESS</small><b>{loading ? '—' : suspendedCount}</b><span>Sign-in currently blocked</span></div></article></section>
+        <section className="platform-directory"><header className="platform-directory-heading"><div><p className="platform-kicker">DIRECTORY</p><h2>Platform accounts</h2><p>Manage regular user sign-in. Super Admin accounts stay protected.</p></div><label className="platform-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search email on this page" aria-label="Search accounts by email" /></label></header>
+          {error && <div className="platform-error" role="alert"><CircleAlert size={17} /><div><b>Platform service returned an error</b><span>{error}</span>{/configured|secret|service.?role/i.test(error) && <small>Check Supabase → Edge Functions → Secrets for SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY, then redeploy platform-admin.</small>}</div></div>}
+          {loading ? <div className="platform-loading"><LoaderCircle size={20} className="spin" /><span>Loading platform accounts…</span></div> : !error && <><div className="platform-table-head"><span>ACCOUNT</span><span>CREATED / LAST ACTIVE</span><span>ACCESS</span><span>CONTROL</span></div><div className="platform-account-list">{filtered.map((account) => { const disabled = Boolean(account.bannedUntil && new Date(account.bannedUntil).getTime() > Date.now()); return <article key={account.id}><span className="platform-account-avatar"><CircleUserRound size={17} /></span><div className="platform-account-email"><b>{account.email || 'Email unavailable'}</b><small>Account ID · {account.id.slice(0, 8)}</small></div><div className="platform-account-activity"><b>Joined {new Date(account.createdAt).toLocaleDateString()}</b><small>{account.lastSignInAt ? `Last active ${new Date(account.lastSignInAt).toLocaleDateString()}` : 'No sign-in recorded'}</small></div><span className={`platform-access-badge${disabled ? ' blocked' : ''}`}><span />{disabled ? 'Suspended' : 'Active'}</span><button type="button" className={`platform-account-action${disabled ? ' restore' : ''}`} onClick={() => { setAction({ account, disabled: !disabled }); setActionError('') }}>{disabled ? <Check size={14} /> : <ShieldOff size={14} />}{disabled ? 'Restore access' : 'Suspend'}</button></article> })}{!filtered.length && <div className="platform-empty"><Search size={19} /><b>No matching accounts</b><span>Try another email search or move to a different page.</span></div>}</div><footer className="platform-pagination"><span>Page {page} · {users.length} account{users.length === 1 ? '' : 's'} loaded</span><div><button type="button" disabled={page <= 1} onClick={() => void load(page - 1)}><ArrowLeft size={14} /> Previous</button><button type="button" disabled={users.length < 50} onClick={() => void load(page + 1)}>Next page <ArrowRight size={14} /></button></div></footer></>}
+        </section><p className="platform-security-note"><Shield size={14} /> Account actions are verified by the platform-admin Edge Function. Super Admin accounts cannot be suspended from this console.</p>
+      </>}</div>
+    </section>
+    {action && createPortal(<div className="platform-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !pendingUser) setAction(null) }}><section className="platform-modal" role="dialog" aria-modal="true" aria-labelledby="platform-action-title"><button type="button" className="platform-modal-close" disabled={Boolean(pendingUser)} onClick={() => setAction(null)} aria-label="Close account action"><X size={17} /></button><span className={`platform-modal-icon${action.disabled ? ' suspend' : ' restore'}`}>{action.disabled ? <ShieldOff size={19} /> : <Check size={19} />}</span><p className="platform-kicker">PRIVILEGED ACCOUNT ACTION</p><h2 id="platform-action-title">{action.disabled ? 'Suspend this account?' : 'Restore account access?'}</h2><p>{action.disabled ? 'This user will be unable to sign in until an administrator restores access.' : 'This user will be able to sign in to Praisely again.'}</p><div className="platform-target-account"><CircleUserRound size={17} /><b>{action.account.email || 'Email unavailable'}</b></div>{actionError && <div className="platform-error compact" role="alert"><CircleAlert size={16} /><span>{actionError}</span></div>}<div className="platform-modal-actions"><button type="button" disabled={Boolean(pendingUser)} onClick={() => setAction(null)}>Cancel</button><button type="button" className={action.disabled ? 'danger' : 'confirm'} disabled={Boolean(pendingUser)} onClick={() => void applyStatusAction()}>{pendingUser ? <LoaderCircle size={15} className="spin" /> : action.disabled ? <ShieldOff size={15} /> : <Check size={15} />}{pendingUser ? 'Applying…' : action.disabled ? 'Suspend account' : 'Restore access'}</button></div></section></div>, document.body)}
+  </main>
 }

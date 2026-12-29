@@ -355,3 +355,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 194 invitation page recovery: room invitation permissions and history requests report thrown failures and always clear page loading, including the refresh after creating or revoking a link.
 
 - [x] Phase 195 invitation recipient recovery: recipients can retry a temporarily failed invitation check without reloading, and optional service schedule lookups no longer turn a successful join into an error screen.
+
+- [x] Phase 196 compact room management: Room Settings and Room Activity are collapsed by default into accessible expandable cards, keeping room details and session history available on demand.
+
+- [x] Phase 197 compact organization overview: Shared song library and Organization members are collapsed into expandable cards with current item counts, while organization rooms and existing actions remain accessible.

@@ -253,3 +253,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 143 install dialog layering: installation instructions render in a body portal above animated landing content, fit within mobile safe areas, and lock background scrolling while open.
 
 - [x] Phase 144 installed PWA recognition: Android Chrome checks the declared related web app before showing install steps and reports when Praisely is already installed.
+
+- [x] Phase 145 protected organization deletion: the danger zone is at the bottom of organization details, with a yes/no confirmation followed by current account password verification before deletion.
+
+- [x] Phase 146 protected account deactivation: the profile action uses a yes/no confirmation and current password verification before calling the authenticated Supabase function, then signs the user out.

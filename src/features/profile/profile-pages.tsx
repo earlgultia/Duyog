@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Guitar, ImagePlus, LoaderCircle, LogOut, Music2, QrCode, Radio, Save, Settings, ShieldAlert, Star, UserRound, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ArrowLeft, ArrowUpRight, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Guitar, ImagePlus, LoaderCircle, LockKeyhole, LogOut, Music2, QrCode, Radio, Save, Settings, ShieldAlert, Star, UserRound, X } from 'lucide-react'
 import { ButtonLink } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase/client'
 import { downloadServiceCalendar } from '../../lib/calendar'
@@ -27,6 +28,7 @@ function ProfileTopbar({ current }: { current: string }) {
 }
 
 export function ProfilePage() {
+  const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const [profile, setProfile] = useState<Profile>({ full_name: '', display_name: '', instrument_role: '', phone: '', avatar_url: '' })
   const [loading, setLoading] = useState(true)
@@ -35,6 +37,9 @@ export function ProfilePage() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [deactivating, setDeactivating] = useState(false)
+  const [deactivateStep, setDeactivateStep] = useState<'confirm' | 'password' | null>(null)
+  const [deactivatePassword, setDeactivatePassword] = useState('')
+  const [deactivateError, setDeactivateError] = useState('')
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const avatarInputRef = useRef<HTMLInputElement>(null)
 
@@ -51,6 +56,24 @@ export function ProfilePage() {
     void load()
     return () => { alive = false }
   }, [user])
+
+  useEffect(() => {
+    if (!deactivateStep) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deactivating) {
+        setDeactivateStep(null)
+        setDeactivatePassword('')
+        setDeactivateError('')
+      }
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [deactivateStep, deactivating])
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setMessage(''); setError('')
@@ -109,26 +132,39 @@ export function ProfilePage() {
     else { setPassword(''); setMessage('Your password has been updated.') }
   }
 
-  async function deactivateAccount() {
-    if (!supabase || deactivating) return
-    const confirmed = window.confirm('Deactivate your PRAISELY account? You will be signed out and cannot sign in again until a platform administrator restores access.')
-    if (!confirmed) return
-    setDeactivating(true); setError('')
-    const { error: deactivateError } = await supabase.functions.invoke('deactivate-account', { body: {} })
-    setDeactivating(false)
-    if (deactivateError) setError(deactivateError.message)
-    else {
-      try { await signOut() }
-      catch (signOutError) { setError(signOutError instanceof Error ? signOutError.message : 'Account deactivated, but sign out did not finish. Please return to sign in.') }
+  async function deactivateAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || !user || !user.email || deactivating) return
+    setDeactivating(true); setDeactivateError('')
+    try {
+      const { data: verified, error: passwordError } = await supabase.auth.signInWithPassword({ email: user.email, password: deactivatePassword })
+      if (passwordError || verified.user?.id !== user.id) {
+        setDeactivateError(passwordError?.message.includes('Invalid login credentials') ? 'That password is incorrect. If you use Google to sign in, set a password in Change password first.' : passwordError?.message || 'We could not verify this account. Sign in again and retry.')
+        return
+      }
+      const { error: functionError } = await supabase.functions.invoke('deactivate-account', { body: {} })
+      if (functionError) {
+        setDeactivateError(functionError.message || 'Your account could not be deactivated. Please try again.')
+        return
+      }
+      setDeactivateStep(null)
+      setDeactivatePassword('')
+      try { await signOut() } finally { navigate('/login', { replace: true }) }
+    } catch (deactivationError) {
+      setDeactivateError(deactivationError instanceof Error ? deactivationError.message : 'Your account could not be deactivated. Please try again.')
+    } finally {
+      setDeactivating(false)
     }
   }
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={18} /> Loading your profile…</div>
-  return <main className="song-page"><ProfileTopbar current="Profile" /><div className="song-content profile-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> ACCOUNT DETAILS</p><h1>Your profile.</h1><p className="song-subtitle">Manage how your worship team sees you and keep your account details current.</p>{error && <div className="song-error" role="alert">{error}</div>}{message && <div className="profile-success" role="status">{message}</div>}
+  return <><main className="song-page"><ProfileTopbar current="Profile" /><div className="song-content profile-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> ACCOUNT DETAILS</p><h1>Your profile.</h1><p className="song-subtitle">Manage how your worship team sees you and keep your account details current.</p>{error && <div className="song-error" role="alert">{error}</div>}{message && <div className="profile-success" role="status">{message}</div>}
     <form className="profile-card profile-form" onSubmit={(event) => void saveProfile(event)}><header><span className="profile-avatar">{profile.avatar_url ? <img src={profile.avatar_url} alt="Profile" /> : <UserRound size={22} />}</span><div><h2>Personal information</h2><p>{user?.email}</p></div></header><div className="profile-image-field"><input ref={avatarInputRef} className="profile-image-input" type="file" accept="image/*,.heic,.heif,.avif" onChange={(event) => { void uploadAvatar(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} aria-label="Choose a profile image" /><button type="button" className="button button-secondary" disabled={uploadingAvatar} onClick={() => avatarInputRef.current?.click()}>{uploadingAvatar ? <LoaderCircle className="spin" size={15} /> : <ImagePlus size={15} />} {uploadingAvatar ? 'Uploading image…' : profile.avatar_url ? 'Change profile image' : 'Upload profile image'}</button><small>Choose a photo from your device, including iPhone HEIC/HEIF images.</small></div><label className="editor-field"><span>Full name <b>*</b></span><input required value={profile.full_name} onChange={(event) => setProfile({ ...profile, full_name: event.target.value })} autoComplete="name" /></label><label className="editor-field"><span>Display name <b>*</b></span><input required value={profile.display_name} onChange={(event) => setProfile({ ...profile, display_name: event.target.value })} autoComplete="nickname" /></label><label className="editor-field"><span>Instrument or ministry role</span><select value={profile.instrument_role ?? ''} onChange={(event) => setProfile({ ...profile, instrument_role: event.target.value })}><option value="">Choose a role</option>{instrumentRoles.map((role) => <option key={role}>{role}</option>)}</select></label><label className="editor-field"><span>Phone number</span><input type="tel" value={profile.phone ?? ''} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} autoComplete="tel" /></label><footer><button className="button button-primary" disabled={saving || uploadingAvatar}><Save size={14} /> Save profile</button></footer></form>
     <form className="profile-card profile-password" onSubmit={(event) => void updatePassword(event)}><header><span className="profile-settings-icon"><Settings size={18} /></span><div><h2>Change password</h2><p>Use a password with at least 8 characters.</p></div></header><label className="editor-field"><span>New password</span><input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label><footer><button className="button button-secondary" disabled={saving}>Update password <ArrowUpRight size={14} /></button></footer></form>
-    {user?.app_metadata.platform_role !== 'super_admin' && <section className="profile-card profile-deactivate"><header><span><ShieldAlert size={18} /></span><div><h2>Deactivate account</h2><p>Your PRAISELY sign-in will be suspended. A platform administrator can restore access later.</p></div></header><button className="button button-danger" disabled={deactivating} onClick={() => void deactivateAccount()}>{deactivating ? <LoaderCircle className="spin" size={14} /> : null} Deactivate my account</button></section>}
+    {user?.app_metadata.platform_role !== 'super_admin' && <section className="profile-card profile-deactivate"><header><span><ShieldAlert size={18} /></span><div><h2>Deactivate account</h2><p>Your PRAISELY sign-in will be suspended. A platform administrator can restore access later.</p></div></header><button type="button" className="button button-danger" disabled={deactivating} onClick={() => { setDeactivateError(''); setDeactivateStep('confirm') }}>Deactivate my account</button></section>}
   </div></main>
+  {deactivateStep && createPortal(<div className="org-delete-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !deactivating) { setDeactivateStep(null); setDeactivatePassword(''); setDeactivateError('') } }}><section className="org-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-deactivate-title"><button className="org-delete-close" type="button" disabled={deactivating} onClick={() => { setDeactivateStep(null); setDeactivatePassword(''); setDeactivateError('') }} aria-label="Close account deactivation"><X size={17} /></button><span className="org-delete-icon"><LockKeyhole size={19} /></span><p className="eyebrow"><span className="eyebrow-dot" /> ACCOUNT SECURITY</p>{deactivateStep === 'confirm' ? <><h2 id="profile-deactivate-title">Are you sure you want to deactivate your account?</h2><p>Your PRAISELY sign-in will be suspended and you will be signed out. A platform administrator can restore your access later.</p><div className="org-delete-actions"><button className="button button-secondary" type="button" onClick={() => setDeactivateStep(null)}>No, keep my account</button><button className="button button-danger" type="button" onClick={() => { setDeactivateStep('password'); setDeactivatePassword(''); setDeactivateError('') }}>Yes, continue</button></div></> : <form onSubmit={(event) => void deactivateAccount(event)}><p className="eyebrow"><span className="eyebrow-dot" /> PASSWORD CHECK</p><h2 id="profile-deactivate-title">Confirm it’s you</h2><p>Enter the password for <strong>{user?.email}</strong> to deactivate your account.</p><label className="org-delete-password"><span>Account password</span><input type="password" required autoComplete="current-password" value={deactivatePassword} onChange={(event) => setDeactivatePassword(event.target.value)} autoFocus /></label>{deactivateError && <p className="org-delete-error" role="alert">{deactivateError}</p>}<div className="org-delete-actions"><button className="button button-secondary" type="button" disabled={deactivating} onClick={() => { setDeactivateStep('confirm'); setDeactivatePassword(''); setDeactivateError('') }}>Back</button><button className="button button-danger" type="submit" disabled={deactivating || !deactivatePassword}>{deactivating ? <LoaderCircle className="spin" size={14} /> : null}{deactivating ? ' Deactivating…' : ' Deactivate account'}</button></div></form>}</section></div>, document.body)}
+  </>
 }
 
 type ActivityItem = { id: string; title: string; detail: string; date: string; to: string; kind: 'song' | 'room' | 'session' }

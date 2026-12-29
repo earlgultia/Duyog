@@ -251,3 +251,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 142 device-specific PWA install help: Android shows Install and uses its native prompt, iOS shows Add to Home Screen, and Messenger in-app links explain how to continue in Chrome or Safari.
 
 - [x] Phase 143 install dialog layering: installation instructions render in a body portal above animated landing content, fit within mobile safe areas, and lock background scrolling while open.
+
+- [x] Phase 144 installed PWA recognition: Android Chrome checks the declared related web app before showing install steps and reports when Praisely is already installed.

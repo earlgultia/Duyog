@@ -81,8 +81,12 @@ export function LoginPage() {
     const parsed = loginSchema.safeParse({ email, password })
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check your details and try again.'); return }
     if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
+    const portalStartedAt = Date.now()
+    const portalMinimumDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1550
     setPending(true)
     const { error: authError } = await supabase.auth.signInWithPassword(parsed.data)
+    const portalTimeRemaining = portalMinimumDuration - (Date.now() - portalStartedAt)
+    if (portalTimeRemaining > 0) await new Promise((resolve) => window.setTimeout(resolve, portalTimeRemaining))
     setPending(false)
     if (authError) {
       const emailNotConfirmed = authError.code === 'email_not_confirmed' || authError.message.toLowerCase().includes('email not confirmed')

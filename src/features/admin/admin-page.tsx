@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowDownLeft, ArrowLeft, ArrowRight, BellRing, Check, ChevronDown, CircleAlert, CircleUserRound, KeyRound, LoaderCircle, LockKeyhole, RefreshCw, Search, Shield, ShieldCheck, ShieldOff, UsersRound, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowDownLeft, ArrowLeft, ArrowRight, BellRing, Check, ChevronDown, CircleAlert, CircleUserRound, KeyRound, LoaderCircle, LockKeyhole, LogOut, RefreshCw, Search, Shield, ShieldCheck, ShieldOff, UsersRound, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'
@@ -25,7 +25,8 @@ async function serverErrorMessage(error: { message: string; context?: unknown })
 }
 
 export function AdminPage() {
-  const { user } = useAuth()
+  const navigate = useNavigate()
+  const { user, signOut } = useAuth()
   const [users, setUsers] = useState<PlatformUser[]>([])
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
@@ -44,6 +45,9 @@ export function AdminPage() {
   const [confirmDeleteNote, setConfirmDeleteNote] = useState<PlatformNote | null>(null)
   const [accountsOpen, setAccountsOpen] = useState(true)
   const [notesOpen, setNotesOpen] = useState(false)
+  const [exitConfirm, setExitConfirm] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [exitError, setExitError] = useState('')
   const isSuperAdmin = user?.app_metadata?.platform_role === 'super_admin'
 
   const load = useCallback(async (nextPage: number) => {
@@ -71,13 +75,18 @@ export function AdminPage() {
 
   useEffect(() => { if (isSuperAdmin) { void load(1); void loadNotes() } else setLoading(false) }, [isSuperAdmin, load, loadNotes])
   useEffect(() => {
-    if (!action) return
+    if (!action && !confirmDeleteNote && !exitConfirm) return
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !pendingUser) setAction(null) }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || pendingUser || pendingNote || signingOut) return
+      setAction(null)
+      setConfirmDeleteNote(null)
+      setExitConfirm(false)
+    }
     window.addEventListener('keydown', closeOnEscape)
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', closeOnEscape) }
-  }, [action, pendingUser])
+  }, [action, confirmDeleteNote, exitConfirm, pendingUser, pendingNote, signingOut])
   const filtered = useMemo(() => users.filter((account) => account.email.toLowerCase().includes(query.trim().toLowerCase())), [users, query])
   const suspendedCount = users.filter((account) => Boolean(account.bannedUntil && new Date(account.bannedUntil).getTime() > Date.now())).length
   const activeCount = users.length - suspendedCount
@@ -123,9 +132,20 @@ export function AdminPage() {
     finally { setPendingNote('') }
   }
 
+  async function exitAdminAccount() {
+    if (signingOut) return
+    setSigningOut(true); setExitError('')
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } catch (signOutError) {
+      setExitError(signOutError instanceof Error ? signOutError.message : 'Sign out failed. Please try again.')
+    } finally { setSigningOut(false) }
+  }
+
   return <main className="platform-console">
     <aside className="platform-sidebar"><Link className="platform-brand" to="/admin"><img src="/praisely-app-icon-v5-512.png" alt="" /><span><b>PRAISELY</b><small>PLATFORM OPERATIONS</small></span></Link><div className="platform-nav-label">ADMINISTRATION</div><nav className="platform-nav-items" aria-label="Platform administration"><a className="platform-nav-item active" href="#platform-accounts"><ShieldCheck size={16} /><span>Account access</span><span className="platform-nav-mark" /></a><a className="platform-nav-item" href="#platform-notes"><BellRing size={16} /><span>Note Post</span></a></nav><div className="platform-sidebar-spacer" /><div className="platform-identity"><span className="platform-identity-icon"><KeyRound size={16} /></span><span><b>Super Admin</b><small>{user?.email || 'Administrator session'}</small></span><span className="platform-live-dot" /></div><Link className="platform-return" to="/dashboard"><ArrowDownLeft size={15} /> Return to Praisely</Link></aside>
-    <section className="platform-main"><header className="platform-topbar"><div className="platform-context"><span className="platform-context-mark"><ShieldCheck size={16} /></span><span><small>PRAISELY · PLATFORM</small><b>Administrator console</b></span></div><div className="platform-admin-chip"><span className="platform-admin-chip-avatar"><CircleUserRound size={16} /></span><span className="platform-admin-chip-copy"><b>Super Admin</b><small title={user?.email || undefined}>{user?.email || 'Verified platform account'}</small></span><span className="platform-admin-chip-status" title="Verified Super Admin session" aria-label="Verified Super Admin session" /></div></header>
+    <section className="platform-main"><header className="platform-topbar"><div className="platform-context"><span className="platform-context-mark"><ShieldCheck size={16} /></span><span><small>ADMIN CONSOLE</small><b>Platform control</b></span></div><div className="platform-header-actions"><div className="platform-admin-chip"><span className="platform-admin-chip-avatar"><CircleUserRound size={16} /></span><span className="platform-admin-chip-copy"><b>Super Admin</b><small title={user?.email || undefined}>{user?.email || 'Verified platform account'}</small></span><span className="platform-admin-chip-status" title="Verified Super Admin session" aria-label="Verified Super Admin session" /></div><button type="button" className="platform-exit-button" onClick={() => { setExitError(''); setExitConfirm(true) }} aria-label="Exit admin account and sign out"><LogOut size={15} /><span>Exit</span></button></div></header>
       <div className="platform-content">{!isSuperAdmin ? <section className="platform-access-denied"><span><LockKeyhole size={21} /></span><p className="platform-kicker">RESTRICTED CONSOLE · 403</p><h1>Administrator access required.</h1><p>This platform console and its account controls are reserved for a verified Super Admin. Ask the Supabase project owner to assign the platform role to your account.</p><Link to="/dashboard" className="platform-secondary-link"><ArrowLeft size={15} /> Return to Praisely</Link></section> : <>
         <div className="platform-heading"><div><p className="platform-kicker"><span /> SUPER ADMIN CONTROL ROOM</p><h1>Account access</h1><p>Review platform accounts and control sign-in availability.</p></div><button className="platform-refresh" type="button" disabled={loading} onClick={() => void load(page)}><RefreshCw size={15} className={loading ? 'platform-refreshing' : ''} /> Refresh data</button></div>
         <section className="platform-metrics" aria-label="Account totals"><article><span className="platform-metric-icon"><UsersRound size={17} /></span><div><small>ACCOUNTS ON PAGE</small><b>{loading ? '—' : users.length}</b><span>Page {page} · up to 50</span></div></article><article><span className="platform-metric-icon active"><Check size={17} /></span><div><small>ACTIVE ACCESS</small><b>{loading ? '—' : activeCount}</b><span>Sign-in currently enabled</span></div></article><article><span className="platform-metric-icon suspended"><ShieldOff size={17} /></span><div><small>SUSPENDED ACCESS</small><b>{loading ? '—' : suspendedCount}</b><span>Sign-in currently blocked</span></div></article></section>
@@ -139,5 +159,6 @@ export function AdminPage() {
     </section>
     {action && createPortal(<div className="platform-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !pendingUser) setAction(null) }}><section className="platform-modal" role="dialog" aria-modal="true" aria-labelledby="platform-action-title"><button type="button" className="platform-modal-close" disabled={Boolean(pendingUser)} onClick={() => setAction(null)} aria-label="Close account action"><X size={17} /></button><span className={`platform-modal-icon${action.disabled ? ' suspend' : ' restore'}`}>{action.disabled ? <ShieldOff size={19} /> : <Check size={19} />}</span><p className="platform-kicker">PRIVILEGED ACCOUNT ACTION</p><h2 id="platform-action-title">{action.disabled ? 'Suspend this account?' : 'Restore account access?'}</h2><p>{action.disabled ? 'This user will be unable to sign in until an administrator restores access.' : 'This user will be able to sign in to Praisely again.'}</p><div className="platform-target-account"><CircleUserRound size={17} /><b>{action.account.email || 'Email unavailable'}</b></div>{actionError && <div className="platform-error compact" role="alert"><CircleAlert size={16} /><span>{actionError}</span></div>}<div className="platform-modal-actions"><button type="button" disabled={Boolean(pendingUser)} onClick={() => setAction(null)}>Cancel</button><button type="button" className={action.disabled ? 'danger' : 'confirm'} disabled={Boolean(pendingUser)} onClick={() => void applyStatusAction()}>{pendingUser ? <LoaderCircle size={15} className="spin" /> : action.disabled ? <ShieldOff size={15} /> : <Check size={15} />}{pendingUser ? 'Applying…' : action.disabled ? 'Suspend account' : 'Restore access'}</button></div></section></div>, document.body)}
     {confirmDeleteNote && createPortal(<div className="platform-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !pendingNote) setConfirmDeleteNote(null) }}><section className="platform-modal" role="dialog" aria-modal="true" aria-labelledby="platform-note-delete-title"><button type="button" className="platform-modal-close" disabled={Boolean(pendingNote)} onClick={() => setConfirmDeleteNote(null)} aria-label="Close note deletion"><X size={17} /></button><span className="platform-modal-icon suspend"><CircleAlert size={19} /></span><p className="platform-kicker">REMOVE USER NOTICE</p><h2 id="platform-note-delete-title">Delete this note?</h2><p>Users will stop seeing this note as soon as it is deleted.</p><div className="platform-target-account"><b>{confirmDeleteNote.title}</b></div>{noteError && <div className="platform-error compact" role="alert"><CircleAlert size={16} /><span>{noteError}</span></div>}<div className="platform-modal-actions"><button type="button" disabled={Boolean(pendingNote)} onClick={() => setConfirmDeleteNote(null)}>Keep note</button><button type="button" className="danger" disabled={Boolean(pendingNote)} onClick={() => void deleteNote()}>{pendingNote ? <LoaderCircle size={15} className="spin" /> : null}{pendingNote ? 'Deleting…' : 'Delete note'}</button></div></section></div>, document.body)}
+    {exitConfirm && createPortal(<div className="platform-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !signingOut) setExitConfirm(false) }}><section className="platform-modal" role="dialog" aria-modal="true" aria-labelledby="platform-exit-title"><button type="button" className="platform-modal-close" disabled={signingOut} onClick={() => setExitConfirm(false)} aria-label="Close sign-out confirmation"><X size={17} /></button><span className="platform-modal-icon suspend"><LogOut size={19} /></span><p className="platform-kicker">END ADMIN SESSION</p><h2 id="platform-exit-title">Sign out of Praisely?</h2><p>You’ll leave the Super Admin console and return to the sign-in page.</p>{exitError && <div className="platform-error compact" role="alert"><CircleAlert size={16} /><span>{exitError}</span></div>}<div className="platform-modal-actions"><button type="button" disabled={signingOut} onClick={() => setExitConfirm(false)}>Stay here</button><button type="button" className="danger" disabled={signingOut} onClick={() => void exitAdminAccount()}>{signingOut ? <LoaderCircle size={15} className="spin" /> : <LogOut size={15} />}{signingOut ? 'Signing out…' : 'Sign out'}</button></div></section></div>, document.body)}
   </main>
 }

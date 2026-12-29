@@ -211,7 +211,7 @@ export function OrganizationDetailPage() {
     }
   }, [deleteStep, deleting])
   async function deleteOrganization() {
-    if (!supabase || !organization || organization.owner_id !== user?.id || !user.email || deleting || !deletePassword) return
+    if (!supabase || !organization || !user || organization.owner_id !== user.id || !user.email || deleting || !deletePassword) return
     setDeleting(true)
     setDeleteError('')
     try {

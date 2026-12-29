@@ -359,32 +359,38 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
 
   async function change(songPosition: number, sectionPosition: number, status?: PresentationState['status']) {
     if (!navigator.onLine) { setError('You are offline. Slide controls will be available when your connection returns.'); return }
-    if (!supabase || songPosition < 0 || songPosition >= bundle.songs.length) return
+    if (!supabase || pending || songPosition < 0 || songPosition >= bundle.songs.length) return
     const targetSong = bundle.songs[songPosition]
     if (!targetSong) return
     setPending(true); setError('')
     setOptimisticPosition({ songPosition, sectionPosition, revision: bundle.state.revision })
-    let result = await supabase.rpc('change_presentation', {
-      p_session_id: bundle.session.id,
-      p_room_song_id: targetSong.id,
-      p_section_position: sectionPosition,
-      p_status: status ?? bundle.state.status,
-      p_expected_revision: bundle.state.revision,
-    })
-    if (result.error?.code === '40001') {
-      const latestState = await syncPresentation()
-      if (latestState && latestState.status !== 'ended') result = await supabase.rpc('change_presentation', {
+    try {
+      let result = await supabase.rpc('change_presentation', {
         p_session_id: bundle.session.id,
         p_room_song_id: targetSong.id,
         p_section_position: sectionPosition,
-        p_status: status ?? latestState.status,
-        p_expected_revision: latestState.revision,
+        p_status: status ?? bundle.state.status,
+        p_expected_revision: bundle.state.revision,
       })
+      if (result.error?.code === '40001') {
+        const latestState = await syncPresentation()
+        if (latestState && latestState.status !== 'ended') result = await supabase.rpc('change_presentation', {
+          p_session_id: bundle.session.id,
+          p_room_song_id: targetSong.id,
+          p_section_position: sectionPosition,
+          p_status: status ?? latestState.status,
+          p_expected_revision: latestState.revision,
+        })
+      }
+      if (result.error) { setOptimisticPosition(null); setError(result.error.message) }
+      else if (result.data) { applyPresentation(result.data as PresentationState); setOptimisticPosition(null) }
+      else { setOptimisticPosition(null); await reload() }
+    } catch (changeError) {
+      setOptimisticPosition(null)
+      setError(changeError instanceof Error ? changeError.message : 'Could not update the live slide. Check your connection and try again.')
+    } finally {
+      setPending(false)
     }
-    setPending(false)
-    if (result.error) { setOptimisticPosition(null); setError(result.error.message) }
-    else if (result.data) { applyPresentation(result.data as PresentationState); setOptimisticPosition(null) }
-    else { setOptimisticPosition(null); await reload() }
   }
 
   function next() {
@@ -403,12 +409,17 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
   }
   async function end() {
     if (!canEndSession) { setError('Your co-host permissions do not include ending this session.'); return }
-    if (!supabase) return
+    if (!supabase || pending) return
     setPending(true); setError('')
-    const { error: endError } = await supabase.rpc('end_room_session', { p_session_id: bundle.session.id, p_expected_revision: bundle.state.revision })
-    setPending(false)
-    if (endError) setError(endError.message)
-    await reload()
+    try {
+      const { error: endError } = await supabase.rpc('end_room_session', { p_session_id: bundle.session.id, p_expected_revision: bundle.state.revision })
+      await reload()
+      if (endError) setError(endError.message)
+    } catch (endError) {
+      setError(endError instanceof Error ? endError.message : 'Could not end the live session. Check your connection and try again.')
+    } finally {
+      setPending(false)
+    }
   }
   return { song, sections, currentSectionPosition, currentSongPosition, pending, error, next, previous, change, setPaused, end }
 }
@@ -540,16 +551,21 @@ function SaveSessionTemplateButton({ bundle }: { bundle: SessionBundle }) {
     if (!supabase || !user || saving) return
     if (!name.trim()) { setError('Enter a name for the template.'); return }
     setSaving(true); setMessage(''); setError('')
-    const { error: saveError } = await supabase.rpc('save_playlist_template', {
-      p_name: name.trim(),
-      p_description: `Saved from ${bundle.session.title || bundle.roomName}`,
-      p_organization_id: null,
-      p_items: bundle.songs.map((song) => ({ source_song_id: null, snapshot: song.snapshot })),
-      p_template_id: null,
-    })
-    setSaving(false)
-    if (saveError) setError(saveError.message)
-    else { setMessage(`Saved "${name.trim()}" to your personal templates.`); setEditing(false) }
+    try {
+      const { error: saveError } = await supabase.rpc('save_playlist_template', {
+        p_name: name.trim(),
+        p_description: `Saved from ${bundle.session.title || bundle.roomName}`,
+        p_organization_id: null,
+        p_items: bundle.songs.map((song) => ({ source_song_id: null, snapshot: song.snapshot })),
+        p_template_id: null,
+      })
+      if (saveError) setError(saveError.message)
+      else { setMessage(`Saved "${name.trim()}" to your personal templates.`); setEditing(false) }
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save this set as a template. Your session set is still available; try again.')
+    } finally {
+      setSaving(false)
+    }
   }
   return <div className="session-template-save">{!editing ? <button className="button button-ghost" disabled={saving} onClick={() => { setName(`${bundle.session.title || bundle.roomName} set`.slice(0, 120)); setEditing(true); setMessage(''); setError('') }}><Music2 size={13} /> Save set as template</button> : <form className="session-template-form" onSubmit={(event) => void saveTemplate(event)}><label><span className="sr-only">Template name</span><input autoFocus required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} aria-label="Template name" placeholder="Name this set" /></label><button className="button button-primary" disabled={saving || !name.trim()}>{saving ? <LoaderCircle className="spin" size={13} /> : <Save size={13} />} Save</button><button type="button" className="button button-ghost" disabled={saving} onClick={() => { setEditing(false); setError('') }}>Cancel</button></form>}{error && <small className="session-template-error" role="alert">{error}</small>}{message && <small role="status">{message}</small>}</div>
 }
@@ -562,25 +578,36 @@ function PrivateSongNote({ roomSongId }: { roomSongId: string | null }) {
   useEffect(() => {
     let alive = true
     async function load() {
+      setMessage('')
       if (!supabase || !user || !roomSongId) { setNote(''); setNoteId(null); return }
-      const { data } = await supabase.from('private_song_notes').select('id,note').eq('user_id', user.id).eq('room_song_id', roomSongId).maybeSingle()
-      if (!alive) return
-      setNote(data?.note ?? ''); setNoteId(data?.id ?? null)
+      try {
+        const { data, error } = await supabase.from('private_song_notes').select('id,note').eq('user_id', user.id).eq('room_song_id', roomSongId).maybeSingle()
+        if (!alive) return
+        if (error) { setMessage(`Private note could not be loaded: ${error.message}`); return }
+        setNote(data?.note ?? ''); setNoteId(data?.id ?? null)
+      } catch (loadError) {
+        if (alive) setMessage(loadError instanceof Error ? loadError.message : 'Private note could not be loaded. Check your connection and try again.')
+      }
     }
     void load()
     return () => { alive = false }
   }, [roomSongId, user])
   async function saveNote() {
-    if (!supabase || !user || !roomSongId) return
+    if (!supabase || !user || !roomSongId || saving) return
     setSaving(true); setMessage('')
-    const result = noteId
-      ? await supabase.from('private_song_notes').update({ note, updated_at: new Date().toISOString() }).eq('id', noteId)
-      : await supabase.from('private_song_notes').insert({ user_id: user.id, room_song_id: roomSongId, note }).select('id').single()
-    setSaving(false)
-    if (result.error) setMessage(result.error.message)
-    else { if (!noteId && 'data' in result) setNoteId(result.data?.id ?? null); setMessage('Private note saved.') }
+    try {
+      const result = noteId
+        ? await supabase.from('private_song_notes').update({ note, updated_at: new Date().toISOString() }).eq('id', noteId)
+        : await supabase.from('private_song_notes').insert({ user_id: user.id, room_song_id: roomSongId, note }).select('id').single()
+      if (result.error) setMessage(result.error.message)
+      else { if (!noteId && 'data' in result) setNoteId(result.data?.id ?? null); setMessage('Private note saved.') }
+    } catch (saveError) {
+      setMessage(saveError instanceof Error ? saveError.message : 'Private note could not be saved. Your text is still here; try again when connected.')
+    } finally {
+      setSaving(false)
+    }
   }
-  return <section className="private-note-panel"><div><b>My private notes</b><span>Only you can see these.</span></div><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Personal cues, capo position, or reminders..." rows={2} /><footer>{message && <small>{message}</small>}<button className="button button-secondary" disabled={saving || !roomSongId} onClick={() => void saveNote()}>{saving ? 'Saving...' : 'Save note'}</button></footer></section>
+  return <section className="private-note-panel"><div><b>My private notes</b><span>Only you can see these.</span></div><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Personal cues, capo position, or reminders..." rows={2} /><footer>{message && <small role="status">{message}</small>}<button className="button button-secondary" disabled={saving || !roomSongId} onClick={() => void saveNote()}>{saving ? 'Saving...' : 'Save note'}</button></footer></section>
 }
 
 export function HostSessionPage() {

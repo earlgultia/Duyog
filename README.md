@@ -319,3 +319,39 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 176 live session request decline safety: declining a pending room join request requires confirmation and checks that the request remains pending; network and stale-request errors remain visible for the host.
 
 - [x] Phase 177 song removal confirmation: moving a song out of the active library requires confirmation, explains it can be restored from Recently Deleted, and verifies the song was still active before moving it.
+
+- [x] Phase 178 song-library sorting: active and recently deleted songs can be sorted by most recently updated, title, or artist while search, favorite, key, and genre filters remain in place.
+
+- [x] Phase 179 song section removal safety: deleting a lyric section asks for confirmation, names the section, explains the draft/save behavior, and uses a mobile-safe Praisely dialog.
+
+- [x] Phase 180 song library scope: members can separate personal songs from organization-shared songs while retaining search, key, genre, favorite, and sorting controls.
+
+- [x] Phase 181 room playlist removal safety: removing a song from a prepared set asks for confirmation, clarifies that the original library song stays untouched, and notes that the saved room set changes only after the draft is saved.
+
+- [x] Phase 182 room playlist add feedback: library song adds show per-song loading, prevent repeat taps during snapshot retrieval, report successful additions, and surface thrown request failures.
+
+- [x] Phase 183 reliable room playlist saving: network exceptions clear save progress, and edits made while a database save is in flight remain as a local recovery draft instead of being cleared with the saved snapshot.
+
+- [x] Phase 184 create songs from playlist preparation: a room playlist can open the song editor with room and organization context, then return to the saved song filtered in the library for explicit addition to the prepared set.
+
+- [x] Phase 185 playlist duplicate awareness: library choices show how many times a song is already in the prepared set while keeping repeated songs available for intentional set programming.
+
+- [x] Phase 186 unsaved room playlist exit safety: Done and back links ask before leaving a changed playlist, explain that sessions use the last room-saved set, and keep the local draft before returning to the room.
+
+- [x] Phase 187 live-session handoff clarity: room members who cannot lead see why the host must start the session, and a host without a saved playlist sees what to do before the start action becomes available.
+
+- [x] Phase 188 room readiness Realtime: saved playlist updates refresh the room overview immediately when Realtime is connected, with five-second polling retained only as a connection fallback.
+
+- [x] Phase 189 room playlist Realtime publication: migration `202612270048_broadcast_room_playlist_updates.sql` adds `room_songs` to the Supabase Realtime publication so room overview playlist updates can arrive immediately.
+
+- [x] Phase 190 live-session private note recovery: private song cue loads and saves report request failures, and a thrown save request always clears its loading state while preserving the user's text for retry.
+
+- [x] Phase 191 live presentation control recovery: thrown slide-change and end-session requests clear the pending state, roll back optimistic slide display on failure, and show an actionable error instead of leaving controls stuck.
+
+- [x] Phase 192 session template save recovery: saving a finished live set as a personal template catches thrown requests, keeps the set in the session, and always restores the save button after failure.
+
+- [x] Phase 193 room setup recovery: room creation, service details, archive/restore, and room settings now catch thrown database requests and clear their pending state while keeping failed edits available for retry.
+
+- [x] Phase 194 invitation page recovery: room invitation permissions and history requests report thrown failures and always clear page loading, including the refresh after creating or revoking a link.
+
+- [x] Phase 195 invitation recipient recovery: recipients can retry a temporarily failed invitation check without reloading, and optional service schedule lookups no longer turn a successful join into an error screen.

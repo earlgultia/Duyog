@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronUp, CirclePlus, Copy, LoaderCircle, LockKeyhole, Music2, Plus, Printer, QrCode, Save, Search, Share2, Trash2, UsersRound, X } from 'lucide-react'
@@ -41,6 +41,16 @@ function RoomMemberRemovalDialog({ memberName, roomName, busy, onCancel, onConfi
 function RoomActionConfirmDialog({ open, title, description, confirmLabel, busy, error, onCancel, onConfirm }: { open: boolean; title: string; description: ReactNode; confirmLabel: string; busy: boolean; error?: string; onCancel: () => void; onConfirm: () => void }) {
   if (!open) return null
   return createPortal(<div className="org-member-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel() }}><section className="org-member-confirm" role="dialog" aria-modal="true" aria-labelledby="room-action-confirm-title"><button type="button" className="org-delete-close" disabled={busy} onClick={onCancel} aria-label="Close room action confirmation"><X size={17} /></button><span className="org-member-confirm-icon"><LockKeyhole size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> ROOM SETTINGS</p><h2 id="room-action-confirm-title">{title}</h2><p>{description}</p>{error && <div className="song-error" role="alert">{error}</div>}<div className="org-member-confirm-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={onCancel}>Go back</button><button type="button" className="button button-danger" disabled={busy} onClick={onConfirm}>{busy ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}{busy ? 'Updating room…' : confirmLabel}</button></div></section></div>, document.body)
+}
+
+function PlaylistItemRemovalDialog({ item, onCancel, onConfirm }: { item: PlaylistItem | null; onCancel: () => void; onConfirm: () => void }) {
+  if (!item) return null
+  return createPortal(<div className="org-member-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}><section className="org-member-confirm playlist-item-remove-dialog" role="dialog" aria-modal="true" aria-labelledby="playlist-item-remove-title"><button type="button" className="org-delete-close" onClick={onCancel} aria-label="Close song removal confirmation"><X size={17} /></button><span className="org-member-confirm-icon"><Music2 size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> ROOM PLAYLIST</p><h2 id="playlist-item-remove-title">Remove this song from the set?</h2><p><strong>{item.snapshot.title}</strong> will be removed from the room playlist draft. The original library song stays unchanged, and the saved room set changes only when you save the playlist.</p><div className="org-member-confirm-actions"><button type="button" className="button button-secondary" onClick={onCancel}>Keep song</button><button type="button" className="button button-danger" onClick={onConfirm}><Trash2 size={14} /> Remove from set</button></div></section></div>, document.body)
+}
+
+function RoomPlaylistLeaveDialog({ open, roomName, error, onCancel, onLeave }: { open: boolean; roomName: string; error: string; onCancel: () => void; onLeave: () => void }) {
+  if (!open) return null
+  return createPortal(<div className="org-member-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}><section className="org-member-confirm playlist-leave-dialog" role="dialog" aria-modal="true" aria-labelledby="playlist-leave-title"><button type="button" className="org-delete-close" onClick={onCancel} aria-label="Close playlist leave confirmation"><X size={17} /></button><span className="org-member-confirm-icon"><Music2 size={18} /></span><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><h2 id="playlist-leave-title">Leave with unsaved changes?</h2><p>Your draft for <strong>{roomName}</strong> will stay on this device. The room and its next live session will continue using the last playlist saved to the room.</p>{error && <div className="song-error" role="alert">{error}</div>}<div className="org-member-confirm-actions"><button type="button" className="button button-secondary" onClick={onCancel}>Keep editing</button><button type="button" className="button button-primary" onClick={onLeave}>Leave with draft</button></div></section></div>, document.body)
 }
 
 async function edgeFunctionErrorMessage(error: { message: string; context?: unknown }) {
@@ -210,18 +220,23 @@ export function RoomCreatePage() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the room details.'); return }
     if (!supabase || !user) { setError('Connect Supabase and sign in before creating a room.'); return }
     setPending(true)
-    const { data: roomId, error: createError } = await supabase.rpc('create_room_with_schedule_details', {
-      p_name: parsed.data.name,
-      p_description: parsed.data.description || null,
-      p_service_date: parsed.data.serviceDate || null,
-      p_service_time: parsed.data.serviceTime || null,
-      p_service_location: parsed.data.serviceLocation || null,
-      p_require_approval: parsed.data.requireApproval,
-      p_organization_id: organizationId || null,
-    })
-    setPending(false)
-    if (createError || !roomId) { setError(createError?.message ?? 'Room could not be created.'); return }
-    navigate(`/rooms/${roomId}`, { replace: true })
+    try {
+      const { data: roomId, error: createError } = await supabase.rpc('create_room_with_schedule_details', {
+        p_name: parsed.data.name,
+        p_description: parsed.data.description || null,
+        p_service_date: parsed.data.serviceDate || null,
+        p_service_time: parsed.data.serviceTime || null,
+        p_service_location: parsed.data.serviceLocation || null,
+        p_require_approval: parsed.data.requireApproval,
+        p_organization_id: organizationId || null,
+      })
+      if (createError || !roomId) { setError(createError?.message ?? 'Room could not be created.'); return }
+      navigate(`/rooms/${roomId}`, { replace: true })
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Room could not be created. Check your connection and try again.')
+    } finally {
+      setPending(false)
+    }
   }
   return <main className="song-page"><RoomTopbar><Link className="topbar-cancel" to="/rooms">Cancel</Link></RoomTopbar><div className="song-content room-form-content"><Link className="song-back" to="/rooms"><ArrowLeft size={14} /> Rooms</Link><p className="eyebrow"><span className="eyebrow-dot" /> ROOM SETUP</p><h1>Create a room.</h1><p className="song-subtitle">A room is your reusable space for a worship team and its set lists.</p><form className="room-form" onSubmit={submit} noValidate><label className="editor-field"><span>Room name <b>*</b></span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Sunday worship team" /></label><label className="editor-field"><span>Description</span><textarea rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="A little context for your team" /></label>{organizations.length > 0 && <label className="editor-field"><span>Organization (optional)</span><select value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}><option value="">Personal room</option>{organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>}<label className="editor-field"><span>Next service date (optional)</span><input type="date" value={serviceDate} onChange={(event) => setServiceDate(event.target.value)} /><small>This date appears on your workspace so the team can plan ahead.</small></label><div className="room-service-details-fields"><label className="editor-field"><span>Service time (optional)</span><input type="time" value={serviceTime} onChange={(event) => setServiceTime(event.target.value)} /></label><label className="editor-field"><span>Location (optional)</span><input maxLength={180} value={serviceLocation} onChange={(event) => setServiceLocation(event.target.value)} placeholder="Main sanctuary" /></label></div><label className="room-check-setting"><input type="checkbox" checked={requireApproval} onChange={(event) => setRequireApproval(event.target.checked)} /><span><b>Approve member requests</b><small>New members wait for a host to approve them.</small></span></label>{error && <RoomError message={error} />}<div className="room-form-footer"><span>{organizationId ? 'Organization visibility still does not grant live-session access.' : 'Only you can see this room until you invite members.'}</span><button className="button button-primary" disabled={pending}>{pending && <LoaderCircle className="spin" size={15} />} Create room <ArrowUpRight size={15} /></button></div></form></div></main>
 }
@@ -253,10 +268,15 @@ function RoomServiceDateEditor({ roomId, roomName, serviceDate, serviceTime, ser
     setSaving(true); setError(''); setMessage('')
     const normalizedLocation = location.trim()
     if (normalizedLocation.length > 180) { setSaving(false); setError('Service location must be 180 characters or fewer.'); return }
-    const { error: saveError } = await supabase.from('rooms').update({ service_date: date || null, service_time: time || null, service_location: normalizedLocation || null }).eq('id', roomId)
-    setSaving(false)
-    if (saveError) setError(saveError.message)
-    else { setMessage('Service details saved.'); onSaved(date || null, time || null, normalizedLocation || null) }
+    try {
+      const { error: saveError } = await supabase.from('rooms').update({ service_date: date || null, service_time: time || null, service_location: normalizedLocation || null }).eq('id', roomId)
+      if (saveError) setError(saveError.message)
+      else { setMessage('Service details saved.'); onSaved(date || null, time || null, normalizedLocation || null) }
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Service details could not be saved. Try again when connected.')
+    } finally {
+      setSaving(false)
+    }
   }
   async function toggleArchive() {
     if (!supabase || !canManageRoom || saving) return
@@ -266,10 +286,15 @@ function RoomServiceDateEditor({ roomId, roomName, serviceDate, serviceTime, ser
   async function updateArchive(nextArchivedAt: string | null) {
     if (!supabase || !canManageRoom || saving) return
     setSaving(true); setError(''); setMessage('')
-    const { error: archiveError } = await supabase.from('rooms').update({ archived_at: nextArchivedAt }).eq('id', roomId)
-    setSaving(false)
-    if (archiveError) setError(archiveError.message)
-    else { setArchivedAt(nextArchivedAt); setConfirmArchive(false); setMessage(nextArchivedAt ? 'Room archived. You can restore it any time.' : 'Room restored.') }
+    try {
+      const { error: archiveError } = await supabase.from('rooms').update({ archived_at: nextArchivedAt }).eq('id', roomId)
+      if (archiveError) setError(archiveError.message)
+      else { setArchivedAt(nextArchivedAt); setConfirmArchive(false); setMessage(nextArchivedAt ? 'Room archived. You can restore it any time.' : 'Room restored.') }
+    } catch (archiveError) {
+      setError(archiveError instanceof Error ? archiveError.message : 'Room archive status could not be changed. Try again when connected.')
+    } finally {
+      setSaving(false)
+    }
   }
   const canManageRoom = canManage && hasRoomManagePermission
   const canEditService = canManageRoom && !archivedAt
@@ -304,10 +329,15 @@ function RoomSettingsPanel({ roomId, canManage }: { roomId: string; canManage: b
     const name = values.name.trim()
     if (name.length < 2 || name.length > 120) { setError('Room name must be between 2 and 120 characters.'); return }
     setSaving(true); setError(''); setMessage('')
-    const { error: saveError } = await supabase.from('rooms').update({ name, description: values.description.trim() || null, visibility: values.visibility, require_approval: values.requireApproval, invitation_expiry_hours: values.invitationExpiryHours }).eq('id', roomId)
-    setSaving(false)
-    if (saveError) setError(saveError.message)
-    else { setValues((current) => ({ ...current, name })); setMessage('Room settings saved.') }
+    try {
+      const { error: saveError } = await supabase.from('rooms').update({ name, description: values.description.trim() || null, visibility: values.visibility, require_approval: values.requireApproval, invitation_expiry_hours: values.invitationExpiryHours }).eq('id', roomId)
+      if (saveError) setError(saveError.message)
+      else { setValues((current) => ({ ...current, name })); setMessage('Room settings saved.') }
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Room settings could not be saved. Your edits are still here; try again when connected.')
+    } finally {
+      setSaving(false)
+    }
   }
   return <form className="room-settings-panel" onSubmit={(event) => void save(event)}><header><div><span className="panel-step">ROOM SETTINGS</span><h2>Room details and access</h2></div></header>{loading ? <small>Loading room settings…</small> : <><label><span>Room name</span><input value={values.name} disabled={!canManage} onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))} maxLength={120} /></label><label><span>Description</span><textarea value={values.description} disabled={!canManage} onChange={(event) => setValues((current) => ({ ...current, description: event.target.value }))} rows={3} maxLength={1000} /></label><label><span>Visibility</span><select value={values.visibility} disabled={!canManage || (values.visibility === 'organization' && !values.organizationId)} onChange={(event) => setValues((current) => ({ ...current, visibility: event.target.value as RoomSettingsValues['visibility'] }))}><option value="private">Private</option>{values.organizationId && <option value="organization">Organization</option>}</select></label><label className="room-settings-approval"><input type="checkbox" checked={values.requireApproval} disabled={!canManage} onChange={(event) => setValues((current) => ({ ...current, requireApproval: event.target.checked }))} /><span><b>Require approval for new members</b><small>When enabled, invited musicians wait for a room manager to approve them.</small></span></label><label><span>Default invitation expiry</span><select value={values.invitationExpiryHours} disabled={!canManage} onChange={(event) => setValues((current) => ({ ...current, invitationExpiryHours: Number(event.target.value) }))}><option value={1}>1 hour</option><option value={6}>6 hours</option><option value={24}>24 hours</option><option value={72}>3 days</option><option value={168}>7 days</option></select></label>{values.organizationId && <small className="room-settings-org">Linked to an organization. Change organization membership from the organization page.</small>}{canManage && <button className="button button-secondary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={14} /> : null} Save room settings</button>}</>}{error && <small className="room-service-error" role="alert">{error}</small>}{message && <small className="room-service-message">{message}</small>}</form>
 }
@@ -426,13 +456,13 @@ export function RoomDetailPage() {
     }
     const channel = client.channel(`room-readiness:${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${id}` }, () => { void refreshMembers() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_songs', filter: `room_id=eq.${id}` }, () => { void refreshPlaylist() })
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') membershipRealtimeReady = true
+        if (status === 'SUBSCRIBED') { membershipRealtimeReady = true; void refreshMembers(); void refreshPlaylist() }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') membershipRealtimeReady = false
       })
     const timer = window.setInterval(() => {
-      if (!membershipRealtimeReady) void refreshMembers()
-      void refreshPlaylist()
+      if (!membershipRealtimeReady) { void refreshMembers(); void refreshPlaylist() }
     }, 5000)
     return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
   }, [id])
@@ -513,17 +543,24 @@ export function RoomDetailPage() {
   const activeMemberCount = members.filter((member) => member.status === 'active').length
   const pendingMemberCount = members.filter((member) => member.status === 'pending').length
   const readyEssentials = Number(playlist.length > 0) + Number(activeMemberCount > 1)
-  return <main className="song-page"><RoomTopbar>{canManageInvitations && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite</ButtonLink>}{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="secondary"><Music2 size={14} /> Edit playlist</ButtonLink>}</RoomTopbar><div className="song-content room-detail-content"><Link className="song-back" to="/rooms"><ArrowLeft size={14} /> Rooms</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP ROOM</p><h1 className="room-detail-title">{room.name}</h1><p className="song-subtitle">{room.description || 'A room for your worship team and set lists.'}</p>{error && <RoomError message={error} />}<div className="room-stats room-detail-stats"><div><span>NEXT SERVICE</span><b>{room.service_date ? new Date(`${room.service_date}T12:00:00`).toLocaleDateString() : 'No date'}</b>{(room.service_time || room.service_location) && <small>{[room.service_time ? room.service_time.slice(0, 5) : '', room.service_location || ''].filter(Boolean).join(' · ')}</small>}</div><div><span>PLAYLIST</span><b>{playlist.length} {playlist.length === 1 ? 'song' : 'songs'}</b></div><div><span>MEMBERS</span><b>{members.filter((member) => member.status === 'active').length} active</b></div><div><span>JOINING</span><b>{room.require_approval ? 'Host approval' : 'Open to members'}</b></div></div><section className="room-readiness" aria-labelledby="room-readiness-title"><header><div><span className="panel-step">BEFORE THE SERVICE</span><h2 id="room-readiness-title">Room readiness</h2></div><span className="room-readiness-count">{readyEssentials} of 2 essentials ready</span></header><div className="room-readiness-steps"><article className={playlist.length ? 'ready' : ''}><span className="room-readiness-mark">{playlist.length ? <Check size={14} /> : '01'}</span><div><b>Prepare the set</b><small>{playlist.length ? `${playlist.length} ${playlist.length === 1 ? 'song' : 'songs'} in the room playlist` : 'Add songs before starting a live session.'}</small></div>{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="ghost">{playlist.length ? 'Edit' : 'Build'} <ArrowUpRight size={13} /></ButtonLink>}</article><article className={activeMemberCount > 1 ? 'ready' : ''}><span className="room-readiness-mark">{activeMemberCount > 1 ? <Check size={14} /> : '02'}</span><div><b>Bring in your team</b><small>{activeMemberCount > 1 ? `${activeMemberCount - 1} active ${activeMemberCount - 1 === 1 ? 'musician' : 'musicians'}` : pendingMemberCount ? `${pendingMemberCount} access ${pendingMemberCount === 1 ? 'request' : 'requests'} waiting for review` : 'Invite musicians so they can join the set.'}</small></div>{pendingMemberCount > 0 && canManageMembers ? <ButtonLink to={`/rooms/${id}/members`} variant="ghost">Review requests <ArrowUpRight size={13} /></ButtonLink> : canManageMembers && activeMemberCount > 1 ? <ButtonLink to={`/rooms/${id}/members`} variant="ghost">Manage team <ArrowUpRight size={13} /></ButtonLink> : canManageInvitations && <ButtonLink to={`/rooms/${id}/invite`} variant="ghost">Invite <ArrowUpRight size={13} /></ButtonLink>}</article><article className={room.service_date ? 'ready' : ''}><span className="room-readiness-mark">{room.service_date ? <Check size={14} /> : '03'}</span><div><b>Schedule the service</b><small>{room.service_date ? new Date(`${room.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Optional; add a date so the team can plan ahead.'}</small></div>{canManageRoomSettings && <button type="button" className="room-readiness-action" onClick={() => document.getElementById('room-service-date-editor')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{room.service_date ? 'Edit' : 'Schedule'} <ArrowUpRight size={13} /></button>}</article></div></section><RoomServiceDateEditor roomId={id} roomName={room.name} serviceDate={room.service_date} serviceTime={room.service_time} serviceLocation={room.service_location} canManage={canManageRoomSettings} onSaved={(date, time, location) => setRoom((current) => current ? { ...current, service_date: date, service_time: time, service_location: location } : current)} /><div className="room-overview-grid"><section className="room-overview-panel"><header><div><span className="panel-step">01</span><h2>Prepared playlist</h2></div>{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="ghost">Manage <ArrowUpRight size={13} /></ButtonLink>}</header>{playlist.length ? <ol className="room-song-preview">{playlist.map((item, index) => <li key={item.id}><span>{String(index + 1).padStart(2, '0')}</span><div><b>{item.snapshot.title}</b><small>{item.snapshot.artist || item.snapshot.original_key || 'Song snapshot'}</small></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add songs to prepare a worship set.</span>{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="secondary">Build playlist</ButtonLink>}</div>}</section><section className="room-overview-panel"><header><div><span className="panel-step">02</span><h2>Room members</h2></div>{canManageMembers && <ButtonLink to={`/rooms/${id}/members`} variant="ghost">Manage <ArrowUpRight size={13} /></ButtonLink>}</header>{members.length ? <ul className="room-member-preview">{members.slice(0, 4).map((member) => <li key={member.id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || member.full_name || 'Room member'} profile`} /> : member.role === 'host' ? 'H' : 'M'}</span><div><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 6)}`)}</b><small>{member.role.replace('_', ' ')} · {member.status}</small></div>{member.status === 'active' && <Check size={14} />}</li>)}</ul> : <div className="room-panel-empty"><UsersRound size={18} /><span>You are the only person here so far.</span><ButtonLink to={`/rooms/${id}/members`} variant="secondary">Review members</ButtonLink></div>}</section></div><div className="room-next-step"><span>{activeSession ? `SESSION ${activeSession.status.toUpperCase()}` : 'WHEN YOUR SET IS READY'}</span><b>{activeSession ? 'Return to the live session' : 'Start a live session'}</b><p>{activeSession ? 'Open the current presentation on this device.' : 'Everyone in this room follows the current song and section as you lead.'}</p>{canLeadSession && !activeSession && <label className="room-session-title-field"><span>Session name</span><input value={sessionTitle} onChange={(event) => setSessionTitle(event.target.value)} maxLength={120} placeholder="Sunday morning worship" /></label>}<button className="button button-primary" disabled={startingSession || (!activeSession && playlist.length === 0)} onClick={() => void startSession()}>{startingSession && <LoaderCircle className="spin" size={15} />} {startingSession ? 'Starting session...' : activeSession ? 'Continue session' : 'Start live session'} <ArrowUpRight size={14} /></button></div>{room.owner_id === user?.id ? <section className="room-danger-zone"><div><span className="panel-step">DANGER ZONE</span><h2>Delete this room</h2><p>Permanently remove this room, its playlist, members, invitations, and session history.</p></div><button type="button" className="button button-ghost danger-text" disabled={deletingRoom} onClick={() => void deleteRoom()}>{deletingRoom ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} {deletingRoom ? "Deleting room..." : "Delete room"}</button></section> : members.some((member) => member.user_id === user?.id && member.status === "active") ? <section className="room-danger-zone"><div><span className="panel-step">LEAVE ROOM</span><h2>Leave this room</h2><p>You will lose access to this room and its live sessions. Rejoining requires a new invitation or host approval.</p></div><button type="button" className="button button-ghost danger-text" disabled={leavingRoom} onClick={() => void leaveRoom()}>{leavingRoom ? <LoaderCircle className="spin" size={14} /> : <ArrowLeft size={14} />} {leavingRoom ? "Leaving room..." : "Leave room"}</button></section> : null}</div><RoomActionConfirmDialog open={roomAction === 'delete'} title={`Delete "${room.name}"?`} description={<>This permanently removes its playlist, members, invitations, and session history. Any active session will end. This cannot be undone.</>} confirmLabel="Delete room" busy={deletingRoom} error={error} onCancel={() => setRoomAction(null)} onConfirm={() => void confirmDeleteRoom()} /><RoomActionConfirmDialog open={roomAction === 'leave'} title={`Leave "${room.name}"?`} description={<>You will lose access to its playlist and live sessions. Rejoining will require a new invitation or host approval.</>} confirmLabel="Leave room" busy={leavingRoom} error={error} onCancel={() => setRoomAction(null)} onConfirm={() => void confirmLeaveRoom()} /></main>
+  return <main className="song-page"><RoomTopbar>{canManageInvitations && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite</ButtonLink>}{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="secondary"><Music2 size={14} /> Edit playlist</ButtonLink>}</RoomTopbar><div className="song-content room-detail-content"><Link className="song-back" to="/rooms"><ArrowLeft size={14} /> Rooms</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP ROOM</p><h1 className="room-detail-title">{room.name}</h1><p className="song-subtitle">{room.description || 'A room for your worship team and set lists.'}</p>{error && <RoomError message={error} />}<div className="room-stats room-detail-stats"><div><span>NEXT SERVICE</span><b>{room.service_date ? new Date(`${room.service_date}T12:00:00`).toLocaleDateString() : 'No date'}</b>{(room.service_time || room.service_location) && <small>{[room.service_time ? room.service_time.slice(0, 5) : '', room.service_location || ''].filter(Boolean).join(' · ')}</small>}</div><div><span>PLAYLIST</span><b>{playlist.length} {playlist.length === 1 ? 'song' : 'songs'}</b></div><div><span>MEMBERS</span><b>{members.filter((member) => member.status === 'active').length} active</b></div><div><span>JOINING</span><b>{room.require_approval ? 'Host approval' : 'Open to members'}</b></div></div><section className="room-readiness" aria-labelledby="room-readiness-title"><header><div><span className="panel-step">BEFORE THE SERVICE</span><h2 id="room-readiness-title">Room readiness</h2></div><span className="room-readiness-count">{readyEssentials} of 2 essentials ready</span></header><div className="room-readiness-steps"><article className={playlist.length ? 'ready' : ''}><span className="room-readiness-mark">{playlist.length ? <Check size={14} /> : '01'}</span><div><b>Prepare the set</b><small>{playlist.length ? `${playlist.length} ${playlist.length === 1 ? 'song' : 'songs'} in the room playlist` : 'Add songs before starting a live session.'}</small></div>{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="ghost">{playlist.length ? 'Edit' : 'Build'} <ArrowUpRight size={13} /></ButtonLink>}</article><article className={activeMemberCount > 1 ? 'ready' : ''}><span className="room-readiness-mark">{activeMemberCount > 1 ? <Check size={14} /> : '02'}</span><div><b>Bring in your team</b><small>{activeMemberCount > 1 ? `${activeMemberCount - 1} active ${activeMemberCount - 1 === 1 ? 'musician' : 'musicians'}` : pendingMemberCount ? `${pendingMemberCount} access ${pendingMemberCount === 1 ? 'request' : 'requests'} waiting for review` : 'Invite musicians so they can join the set.'}</small></div>{pendingMemberCount > 0 && canManageMembers ? <ButtonLink to={`/rooms/${id}/members`} variant="ghost">Review requests <ArrowUpRight size={13} /></ButtonLink> : canManageMembers && activeMemberCount > 1 ? <ButtonLink to={`/rooms/${id}/members`} variant="ghost">Manage team <ArrowUpRight size={13} /></ButtonLink> : canManageInvitations && <ButtonLink to={`/rooms/${id}/invite`} variant="ghost">Invite <ArrowUpRight size={13} /></ButtonLink>}</article><article className={room.service_date ? 'ready' : ''}><span className="room-readiness-mark">{room.service_date ? <Check size={14} /> : '03'}</span><div><b>Schedule the service</b><small>{room.service_date ? new Date(`${room.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Optional; add a date so the team can plan ahead.'}</small></div>{canManageRoomSettings && <button type="button" className="room-readiness-action" onClick={() => document.getElementById('room-service-date-editor')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{room.service_date ? 'Edit' : 'Schedule'} <ArrowUpRight size={13} /></button>}</article></div></section><RoomServiceDateEditor roomId={id} roomName={room.name} serviceDate={room.service_date} serviceTime={room.service_time} serviceLocation={room.service_location} canManage={canManageRoomSettings} onSaved={(date, time, location) => setRoom((current) => current ? { ...current, service_date: date, service_time: time, service_location: location } : current)} /><div className="room-overview-grid"><section className="room-overview-panel"><header><div><span className="panel-step">01</span><h2>Prepared playlist</h2></div>{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="ghost">Manage <ArrowUpRight size={13} /></ButtonLink>}</header>{playlist.length ? <ol className="room-song-preview">{playlist.map((item, index) => <li key={item.id}><span>{String(index + 1).padStart(2, '0')}</span><div><b>{item.snapshot.title}</b><small>{item.snapshot.artist || item.snapshot.original_key || 'Song snapshot'}</small></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add songs to prepare a worship set.</span>{canManagePlaylist && <ButtonLink to={`/rooms/${id}/playlist`} variant="secondary">Build playlist</ButtonLink>}</div>}</section><section className="room-overview-panel"><header><div><span className="panel-step">02</span><h2>Room members</h2></div>{canManageMembers && <ButtonLink to={`/rooms/${id}/members`} variant="ghost">Manage <ArrowUpRight size={13} /></ButtonLink>}</header>{members.length ? <ul className="room-member-preview">{members.slice(0, 4).map((member) => <li key={member.id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || member.full_name || 'Room member'} profile`} /> : member.role === 'host' ? 'H' : 'M'}</span><div><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 6)}`)}</b><small>{member.role.replace('_', ' ')} · {member.status}</small></div>{member.status === 'active' && <Check size={14} />}</li>)}</ul> : <div className="room-panel-empty"><UsersRound size={18} /><span>You are the only person here so far.</span><ButtonLink to={`/rooms/${id}/members`} variant="secondary">Review members</ButtonLink></div>}</section></div><div className="room-next-step"><span>{activeSession ? `SESSION ${activeSession.status.toUpperCase()}` : 'WHEN YOUR SET IS READY'}</span><b>{activeSession ? 'Return to the live session' : 'Start a live session'}</b><p>{activeSession ? 'Open the current presentation on this device.' : 'Everyone in this room follows the current song and section as you lead.'}</p>{canLeadSession && !activeSession && <label className="room-session-title-field"><span>Session name</span><input value={sessionTitle} onChange={(event) => setSessionTitle(event.target.value)} maxLength={120} placeholder="Sunday morning worship" /></label>}{!activeSession && !playlist.length && <p className="room-session-hint">Add and save at least one song to the room playlist before starting.</p>}{!activeSession && playlist.length > 0 && !canLeadSession && <p className="room-session-hint">A room host or co-host with session control can start the live set.</p>}<button className="button button-primary" disabled={startingSession || (!activeSession && (playlist.length === 0 || !canLeadSession))} onClick={() => void startSession()}>{startingSession && <LoaderCircle className="spin" size={15} />} {startingSession ? 'Starting session...' : activeSession ? 'Continue session' : canLeadSession ? 'Start live session' : 'Waiting for host'} <ArrowUpRight size={14} /></button></div>{room.owner_id === user?.id ? <section className="room-danger-zone"><div><span className="panel-step">DANGER ZONE</span><h2>Delete this room</h2><p>Permanently remove this room, its playlist, members, invitations, and session history.</p></div><button type="button" className="button button-ghost danger-text" disabled={deletingRoom} onClick={() => void deleteRoom()}>{deletingRoom ? <LoaderCircle className="spin" size={14} /> : <Trash2 size={14} />} {deletingRoom ? "Deleting room..." : "Delete room"}</button></section> : members.some((member) => member.user_id === user?.id && member.status === "active") ? <section className="room-danger-zone"><div><span className="panel-step">LEAVE ROOM</span><h2>Leave this room</h2><p>You will lose access to this room and its live sessions. Rejoining requires a new invitation or host approval.</p></div><button type="button" className="button button-ghost danger-text" disabled={leavingRoom} onClick={() => void leaveRoom()}>{leavingRoom ? <LoaderCircle className="spin" size={14} /> : <ArrowLeft size={14} />} {leavingRoom ? "Leaving room..." : "Leave room"}</button></section> : null}</div><RoomActionConfirmDialog open={roomAction === 'delete'} title={`Delete "${room.name}"?`} description={<>This permanently removes its playlist, members, invitations, and session history. Any active session will end. This cannot be undone.</>} confirmLabel="Delete room" busy={deletingRoom} error={error} onCancel={() => setRoomAction(null)} onConfirm={() => void confirmDeleteRoom()} /><RoomActionConfirmDialog open={roomAction === 'leave'} title={`Leave "${room.name}"?`} description={<>You will lose access to its playlist and live sessions. Rejoining will require a new invitation or host approval.</>} confirmLabel="Leave room" busy={leavingRoom} error={error} onCancel={() => setRoomAction(null)} onConfirm={() => void confirmLeaveRoom()} /></main>
 }
 
 export function RoomPlaylistPage() {
   const { id = '' } = useParams()
-  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [roomName, setRoomName] = useState('')
   const [roomOrganizationId, setRoomOrganizationId] = useState<string | null>(null)
   const [library, setLibrary] = useState<SongChoice[]>([])
   const [items, setItems] = useState<PlaylistItem[]>([])
+  const [playlistItemToRemove, setPlaylistItemToRemove] = useState<number | null>(null)
+  const [addingSongIds, setAddingSongIds] = useState<string[]>([])
+  const [addedSongTitle, setAddedSongTitle] = useState('')
+  const [createdSongTitle, setCreatedSongTitle] = useState('')
+  const [confirmLeavePlaylist, setConfirmLeavePlaylist] = useState(false)
+  const [leavePlaylistError, setLeavePlaylistError] = useState('')
   const [canEditPlaylist, setCanEditPlaylist] = useState(false)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -532,6 +569,7 @@ export function RoomPlaylistPage() {
   const [draftSaved, setDraftSaved] = useState(false)
   const [error, setError] = useState('')
   const savedItems = useRef('')
+  const itemsRef = useRef<PlaylistItem[]>([])
   const draftKey = user ? `praisely:room-playlist:${user.id}:${id}` : null
   const load = useCallback(async () => {
     if (!supabase) { setError('Connect Supabase to edit this playlist.'); setLoading(false); return }
@@ -577,6 +615,21 @@ export function RoomPlaylistPage() {
     setLoading(false)
   }, [draftKey, id, user?.id])
   useEffect(() => { void load() }, [load])
+  useEffect(() => { itemsRef.current = items }, [items])
+  useEffect(() => {
+    const newSongId = searchParams.get('newSong')
+    if (!newSongId || loading || !canEditPlaylist) return
+    const createdSong = library.find((song) => song.id === newSongId)
+    if (createdSong) {
+      setQuery(createdSong.title)
+      setCreatedSongTitle(createdSong.title)
+    } else {
+      setError('The song was saved, but it is not available in this room’s library. Check its organization sharing and your room access.')
+    }
+    const nextSearchParams = new URLSearchParams(searchParams)
+    nextSearchParams.delete('newSong')
+    setSearchParams(nextSearchParams, { replace: true })
+  }, [canEditPlaylist, library, loading, searchParams, setSearchParams])
   useEffect(() => {
     if (loading || !draftReady || !draftKey) return
     const serialized = JSON.stringify(items)
@@ -595,15 +648,62 @@ export function RoomPlaylistPage() {
   }, [draftKey, draftReady, items, loading])
   const matches = library.filter((song) => `${song.title} ${song.artist ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   const playlistMatchesSaved = JSON.stringify(items) === savedItems.current
+  const playlistSongCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of items) if (item.source_song_id) counts.set(item.source_song_id, (counts.get(item.source_song_id) ?? 0) + 1)
+    return counts
+  }, [items])
+
+  function requestLeavePlaylist(event: MouseEvent<HTMLAnchorElement>) {
+    if (saving) {
+      event.preventDefault()
+      setError('Wait for the playlist save to finish before leaving this page.')
+      return
+    }
+    if (!playlistMatchesSaved) {
+      event.preventDefault()
+      setLeavePlaylistError('')
+      setConfirmLeavePlaylist(true)
+    }
+  }
+
+  function leavePlaylistWithDraft() {
+    if (!draftKey) {
+      setLeavePlaylistError('The local draft could not be saved. Keep editing or save the playlist to the room before leaving.')
+      return
+    }
+    try {
+      const serialized = JSON.stringify(items)
+      if (serialized !== savedItems.current) window.localStorage.setItem(draftKey, serialized)
+      setDraftSaved(serialized !== savedItems.current)
+      navigate(`/rooms/${id}`)
+    } catch {
+      setLeavePlaylistError('The local draft could not be saved. Keep editing or save the playlist to the room before leaving.')
+    }
+  }
 
   async function addSong(song: SongChoice) {
-    if (!supabase) return
-    const { data: sections, error: sectionError } = await supabase.from('song_sections').select('name,position,chordpro').eq('song_id', song.id).order('position')
-    if (sectionError) { setError(sectionError.message); return }
-    const snapshot: SongSnapshot = { ...song, sections: sections ?? [] }
-    setItems((current) => [...current, { source_song_id: song.id, snapshot }])
+    if (!supabase || addingSongIds.includes(song.id)) return
+    setError(''); setAddedSongTitle(''); setCreatedSongTitle('')
+    setAddingSongIds((current) => [...current, song.id])
+    try {
+      const { data: sections, error: sectionError } = await supabase.from('song_sections').select('name,position,chordpro').eq('song_id', song.id).order('position')
+      if (sectionError) { setError(sectionError.message); return }
+      const snapshot: SongSnapshot = { ...song, sections: sections ?? [] }
+      setItems((current) => [...current, { source_song_id: song.id, snapshot }])
+      setAddedSongTitle(song.title)
+    } catch (addError) {
+      setError(addError instanceof Error ? addError.message : 'Could not add this song to the set.')
+    } finally {
+      setAddingSongIds((current) => current.filter((id) => id !== song.id))
+    }
   }
   function moveItem(index: number, direction: -1 | 1) { setItems((current) => { const target = index + direction; if (target < 0 || target >= current.length) return current; const next = [...current]; [next[index], next[target]] = [next[target]!, next[index]!]; return next }) }
+  function confirmRemovePlaylistItem() {
+    if (playlistItemToRemove === null) return
+    setItems((current) => current.filter((_, index) => index !== playlistItemToRemove))
+    setPlaylistItemToRemove(null)
+  }
   function changeItemKey(index: number, nextKey: string) {
     setItems((current) => current.map((item, itemIndex) => {
       if (itemIndex !== index) return item
@@ -635,20 +735,39 @@ export function RoomPlaylistPage() {
   }
   async function savePlaylist() {
     if (!supabase) return
+    const itemsBeingSaved = items
+    const serializedItemsBeingSaved = JSON.stringify(itemsBeingSaved)
     setSaving(true); setError('')
-    const { error: saveError } = await supabase.rpc('save_room_playlist', { p_room_id: id, p_items: items })
-    setSaving(false)
-    if (saveError) setError(saveError.message)
-    else {
-      savedItems.current = JSON.stringify(items)
-      if (draftKey) { try { window.localStorage.removeItem(draftKey) } catch { /* The database save already succeeded. */ } }
-      setDraftSaved(false)
+    try {
+      const { error: saveError } = await supabase.rpc('save_room_playlist', { p_room_id: id, p_items: itemsBeingSaved })
+      if (saveError) { setError(saveError.message); return }
+      savedItems.current = serializedItemsBeingSaved
+      const currentDraftMatchesSave = JSON.stringify(itemsRef.current) === serializedItemsBeingSaved
+      if (draftKey && currentDraftMatchesSave) { try { window.localStorage.removeItem(draftKey) } catch { /* The database save already succeeded. */ } }
+      setDraftSaved(!currentDraftMatchesSave)
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save the room playlist. Your local draft is still available.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  function preservePlaylistDraft() {
+    if (!draftKey) return true
+    const serialized = JSON.stringify(items)
+    if (serialized === savedItems.current) return true
+    try {
+      window.localStorage.setItem(draftKey, serialized)
+      setDraftSaved(true)
+      return true
+    } catch {
+      setError('Your playlist draft could not be saved on this device before opening the song editor.')
+      return false
     }
   }
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading playlist…</div>
   if (!canEditPlaylist) return <main className="song-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Back to room</Link></RoomTopbar><div className="song-content playlist-content"><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><section className="room-overview-panel playlist-access-message"><LockKeyhole size={20} /><h1>Playlist editing is limited.</h1><p>{error || 'Ask the room host for playlist editing access.'}</p><ButtonLink to={`/rooms/${id}`} variant="secondary">Return to room <ArrowUpRight size={14} /></ButtonLink></section></div></main>
-  return <main className="song-page room-playlist-print-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`}>Done</Link></RoomTopbar><div className="song-content playlist-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName || 'Room'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><div className="playlist-heading"><div><h1>Build the set.</h1><p className="song-subtitle">Every item saves a snapshot of the song and its sections.</p></div><div className="playlist-heading-actions">{items.length > 0 && <button className="button button-secondary" type="button" onClick={() => window.print()}><Printer size={14} /> Print set / PDF</button>}<button className="button button-primary" onClick={() => void savePlaylist()} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : null} Save playlist <ArrowUpRight size={15} /></button></div></div><p className="playlist-draft-status" aria-live="polite">{saving ? 'Saving playlist to the room...' : playlistMatchesSaved && !draftSaved ? 'Playlist saved to the room and ready for a live session.' : draftSaved ? 'Draft saved on this device. Save the playlist to update the room.' : 'Unsaved changes. Saving a recovery draft on this device...'}</p>{error && <RoomError message={error} />}<SavedPlaylistControls roomName={roomName} organizationId={roomOrganizationId} userId={user?.id} availableSongIds={library.map((song) => song.id)} items={items} onApply={setItems} initialTemplateId={searchParams.get("templateId")} /><div className="playlist-editor-grid"><section className="room-overview-panel playlist-current"><header><div><span className="panel-step">01</span><h2>Set order <span>{items.length}</span></h2></div></header>{items.length ? <ol className="playlist-items">{items.map((item, index) => <li key={`${item.source_song_id ?? 'song'}-${index}`}><span className="playlist-position">{String(index + 1).padStart(2, '0')}</span><div className="playlist-item-copy"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Artist not listed'} · {item.snapshot.sections.length} sections</small></div><div className="playlist-item-controls"><label className="playlist-key-control" title={item.snapshot.transpose_base?.original_key || item.snapshot.original_key ? undefined : "Set the song original key in the Song Library before transposing it."}><span className="sr-only">Song key</span><select disabled={!item.snapshot.transpose_base?.original_key && !item.snapshot.original_key} value={item.snapshot.original_key ?? ""} onChange={(event) => changeItemKey(index, event.target.value)} aria-label="Song key"><option value="">Choose key</option>{item.snapshot.original_key && ![...majorKeyOptions, ...minorKeyOptions].includes(item.snapshot.original_key) && <option value={item.snapshot.original_key}>{item.snapshot.original_key}</option>}<optgroup label="Major">{majorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select></label><button type="button" aria-label="Move song up" disabled={index === 0} onClick={() => moveItem(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move song down" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ChevronDown size={15} /></button><button type="button" aria-label="Remove song from playlist" onClick={() => setItems((current) => current.filter((_, i) => i !== index))}><Trash2 size={14} /></button></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add library songs to start this set.</span></div>}</section><section className="room-overview-panel playlist-library"><header><div><span className="panel-step">02</span><h2>Song library</h2></div></header><label className="playlist-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search songs" /></label><div className="playlist-song-choices">{matches.length ? matches.map((song) => <div className="playlist-song-choice" key={song.id}><span className="choice-note"><Music2 size={15} /></span><div><b>{song.title}</b><small>{song.artist || 'Artist not listed'}{song.original_key ? ` · ${song.original_key}` : ''}</small></div><button type="button" aria-label={`Add ${song.title} to playlist`} onClick={() => void addSong(song)}><Plus size={15} /></button></div>) : <p className="playlist-no-results">No matching library songs.</p>}</div></section></div><div className="playlist-snapshot-note"><LockKeyhole size={15} /><p><b>Prepared songs are snapshots.</b><span>Changes to the original library song won’t alter this room’s saved set.</span></p></div></div><section className="room-playlist-print-sheet" aria-hidden="true"><header><p>PRAISELY WORSHIP SET</p><h1>{roomName || 'Worship set'}</h1><span>{items.length} {items.length === 1 ? 'song' : 'songs'} · Prepared room set</span></header>{items.map((item, index) => <article key={`${item.source_song_id ?? 'song'}-${index}`}><header><span>{String(index + 1).padStart(2, '0')}</span><div><h2>{item.snapshot.title}</h2><p>{item.snapshot.artist || 'Artist not listed'}{item.snapshot.original_key ? ` · Key ${item.snapshot.original_key}` : ''}{item.snapshot.bpm ? ` · ${item.snapshot.bpm} BPM` : ''}</p></div></header>{item.snapshot.sections.map((section, sectionIndex) => <section key={`${section.name}-${sectionIndex}`}><h3>{section.name}</h3>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p>Instrumental</p>}</section>)}</article>)}</section></main>
+  return <main className="song-page room-playlist-print-page"><RoomTopbar><Link className="topbar-cancel" to={`/rooms/${id}`} onClick={requestLeavePlaylist}>Done</Link></RoomTopbar><div className="song-content playlist-content"><Link className="song-back" to={`/rooms/${id}`} onClick={requestLeavePlaylist}><ArrowLeft size={14} /> {roomName || 'Room'}</Link><p className="eyebrow"><span className="eyebrow-dot" /> SET PREPARATION</p><div className="playlist-heading"><div><h1>Build the set.</h1><p className="song-subtitle">Every item saves a snapshot of the song and its sections.</p></div><div className="playlist-heading-actions">{items.length > 0 && <button className="button button-secondary" type="button" onClick={() => window.print()}><Printer size={14} /> Print set / PDF</button>}<button className="button button-primary" onClick={() => void savePlaylist()} disabled={saving}>{saving ? <LoaderCircle className="spin" size={15} /> : null} Save playlist <ArrowUpRight size={15} /></button></div></div><p className="playlist-draft-status" aria-live="polite">{saving ? 'Saving playlist to the room...' : playlistMatchesSaved && !draftSaved ? 'Playlist saved to the room and ready for a live session.' : draftSaved ? 'Draft saved on this device. Save the playlist to update the room.' : 'Unsaved changes. Saving a recovery draft on this device...'}</p>{error && <RoomError message={error} />}<SavedPlaylistControls roomName={roomName} organizationId={roomOrganizationId} userId={user?.id} availableSongIds={library.map((song) => song.id)} items={items} onApply={setItems} initialTemplateId={searchParams.get("templateId")} /><div className="playlist-editor-grid"><section className="room-overview-panel playlist-current"><header><div><span className="panel-step">01</span><h2>Set order <span>{items.length}</span></h2></div></header>{items.length ? <ol className="playlist-items">{items.map((item, index) => <li key={`${item.source_song_id ?? 'song'}-${index}`}><span className="playlist-position">{String(index + 1).padStart(2, '0')}</span><div className="playlist-item-copy"><b>{item.snapshot.title}</b><small>{item.snapshot.artist || 'Artist not listed'} · {item.snapshot.sections.length} sections</small></div><div className="playlist-item-controls"><label className="playlist-key-control" title={item.snapshot.transpose_base?.original_key || item.snapshot.original_key ? undefined : "Set the song original key in the Song Library before transposing it."}><span className="sr-only">Song key</span><select disabled={!item.snapshot.transpose_base?.original_key && !item.snapshot.original_key} value={item.snapshot.original_key ?? ""} onChange={(event) => changeItemKey(index, event.target.value)} aria-label="Song key"><option value="">Choose key</option>{item.snapshot.original_key && ![...majorKeyOptions, ...minorKeyOptions].includes(item.snapshot.original_key) && <option value={item.snapshot.original_key}>{item.snapshot.original_key}</option>}<optgroup label="Major">{majorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorKeyOptions.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select></label><button type="button" aria-label="Move song up" disabled={index === 0} onClick={() => moveItem(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move song down" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)}><ChevronDown size={15} /></button><button type="button" aria-label={`Remove ${item.snapshot.title} from playlist`} onClick={() => setPlaylistItemToRemove(index)}><Trash2 size={14} /></button></div></li>)}</ol> : <div className="room-panel-empty"><Music2 size={18} /><span>Add library songs to start this set.</span></div>}</section><section className="room-overview-panel playlist-library"><header><div><span className="panel-step">02</span><h2>Song library</h2></div><Link className="button button-secondary playlist-new-song" onClick={(event) => { if (!preservePlaylistDraft()) event.preventDefault() }} to={`/songs/create?returnRoomId=${encodeURIComponent(id)}${roomOrganizationId ? `&organizationId=${encodeURIComponent(roomOrganizationId)}` : ""}`}><Plus size={14} /> New song</Link></header><label className="playlist-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search songs" /></label>{createdSongTitle ? <p className="playlist-added-feedback" role="status"><Check size={13} /> {createdSongTitle} is ready. Tap + to add it to this set.</p> : addedSongTitle && <p className="playlist-added-feedback" role="status"><Check size={13} /> {addedSongTitle} added to this set draft.</p>}<div className="playlist-song-choices">{matches.length ? matches.map((song) => <div className="playlist-song-choice" key={song.id}><span className="choice-note"><Music2 size={15} /></span><div><b>{song.title}</b><small>{song.artist || 'Artist not listed'}{song.original_key ? ` · ${song.original_key}` : ''}</small>{playlistSongCounts.has(song.id) && <span className="playlist-choice-count">In set · {playlistSongCounts.get(song.id)}</span>}</div><button type="button" aria-label={addingSongIds.includes(song.id) ? `Adding ${song.title}` : playlistSongCounts.has(song.id) ? `Add another ${song.title} to playlist` : `Add ${song.title} to playlist`} disabled={addingSongIds.includes(song.id)} onClick={() => void addSong(song)}>{addingSongIds.includes(song.id) ? <LoaderCircle className="spin" size={14} /> : <Plus size={15} />}</button></div>) : <p className="playlist-no-results">No matching library songs.</p>}</div></section></div><div className="playlist-snapshot-note"><LockKeyhole size={15} /><p><b>Prepared songs are snapshots.</b><span>Changes to the original library song won’t alter this room’s saved set.</span></p></div></div><PlaylistItemRemovalDialog item={playlistItemToRemove === null ? null : items[playlistItemToRemove] ?? null} onCancel={() => setPlaylistItemToRemove(null)} onConfirm={confirmRemovePlaylistItem} /><RoomPlaylistLeaveDialog open={confirmLeavePlaylist} roomName={roomName || "this room"} error={leavePlaylistError} onCancel={() => setConfirmLeavePlaylist(false)} onLeave={leavePlaylistWithDraft} /><section className="room-playlist-print-sheet" aria-hidden="true"><header><p>PRAISELY WORSHIP SET</p><h1>{roomName || 'Worship set'}</h1><span>{items.length} {items.length === 1 ? 'song' : 'songs'} · Prepared room set</span></header>{items.map((item, index) => <article key={`${item.source_song_id ?? 'song'}-${index}`}><header><span>{String(index + 1).padStart(2, '0')}</span><div><h2>{item.snapshot.title}</h2><p>{item.snapshot.artist || 'Artist not listed'}{item.snapshot.original_key ? ` · Key ${item.snapshot.original_key}` : ''}{item.snapshot.bpm ? ` · ${item.snapshot.bpm} BPM` : ''}</p></div></header>{item.snapshot.sections.map((section, sectionIndex) => <section key={`${section.name}-${sectionIndex}`}><h3>{section.name}</h3>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p>Instrumental</p>}</section>)}</article>)}</section></main>
 }
 
 type PlaylistTemplateSummary = { id: string; name: string; organization_id: string | null; updated_at: string }
@@ -787,15 +906,20 @@ export function RoomInvitePage() {
   const load = useCallback(async () => {
     if (!supabase) { setError('Connect Supabase to manage invitations.'); setLoading(false); return }
     setLoading(true); setError('')
-    const [{ data: room, error: roomError }, { data, error: invitesError }, { data: canManage, error: permissionError }] = await Promise.all([
-      supabase.from('rooms').select('name,invitation_expiry_hours').eq('id', id).single(),
-      supabase.from('room_invitations').select('id,created_at,expires_at,revoked_at').eq('room_id', id).order('created_at', { ascending: false }),
-      supabase.rpc('can_room_permission', { target_room: id, permission_key: 'manage_invitations' }),
-    ])
-    if (roomError || invitesError || permissionError || !room) setError(roomError?.message ?? invitesError?.message ?? permissionError?.message ?? 'Room could not be found.')
-    else if (!canManage) { setRoomName(room.name); setCanManageInvitations(false) }
-    else { setCanManageInvitations(true); setRoomName(room.name); setExpiresInHours(String(room.invitation_expiry_hours ?? 24)); setInvitations(data ?? []) }
-    setLoading(false)
+    try {
+      const [{ data: room, error: roomError }, { data, error: invitesError }, { data: canManage, error: permissionError }] = await Promise.all([
+        supabase.from('rooms').select('name,invitation_expiry_hours').eq('id', id).single(),
+        supabase.from('room_invitations').select('id,created_at,expires_at,revoked_at').eq('room_id', id).order('created_at', { ascending: false }),
+        supabase.rpc('can_room_permission', { target_room: id, permission_key: 'manage_invitations' }),
+      ])
+      if (roomError || invitesError || permissionError || !room) setError(roomError?.message ?? invitesError?.message ?? permissionError?.message ?? 'Room could not be found.')
+      else if (!canManage) { setRoomName(room.name); setCanManageInvitations(false) }
+      else { setCanManageInvitations(true); setRoomName(room.name); setExpiresInHours(String(room.invitation_expiry_hours ?? 24)); setInvitations(data ?? []) }
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Invitation settings could not be loaded. Check your connection and try again.')
+    } finally {
+      setLoading(false)
+    }
   }, [id])
   useEffect(() => { void load() }, [load])
 
@@ -867,6 +991,8 @@ export function JoinRoomInvitationPage() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [canControlSession, setCanControlSession] = useState(false)
   const [retryingRequest, setRetryingRequest] = useState(false)
+  const [invitationRetry, setInvitationRetry] = useState(0)
+  const [retryingInvitation, setRetryingInvitation] = useState(false)
   const [error, setError] = useState('')
   const attemptedToken = useState(() => ({ current: '' }))[0]
   useEffect(() => {
@@ -874,6 +1000,7 @@ export function JoinRoomInvitationPage() {
     attemptedToken.current = token
     async function accept() {
       if (!supabase) { setStatus('error'); setError('Connect Supabase before accepting an invitation.'); return }
+      setRetryingInvitation(true)
       try {
         const { data, error: invokeError } = await supabase.functions.invoke<{ roomId: string; roomName: string; status: 'active' | 'pending' }>('accept-room-invitation', { body: { token } })
         if (invokeError) {
@@ -886,15 +1013,19 @@ export function JoinRoomInvitationPage() {
         }
         if (!data) { setStatus('error'); setError('The invitation service returned no response. Please try again.'); return }
         setRoomId(data.roomId); setRoomName(data.roomName); setStatus(data.status)
-        const { data: schedule } = await supabase.from('rooms').select('service_date,service_time,service_location').eq('id', data.roomId).maybeSingle()
-        if (schedule) setServiceDetails(schedule)
+        try {
+          const { data: schedule } = await supabase.from('rooms').select('service_date,service_time,service_location').eq('id', data.roomId).maybeSingle()
+          if (schedule) setServiceDetails(schedule)
+        } catch { /* Optional service details must not undo a successful invitation acceptance. */ }
       } catch (acceptError) {
         setStatus('error')
         setError(acceptError instanceof Error ? acceptError.message : 'The invitation could not be accepted. Check your connection and try again.')
+      } finally {
+        setRetryingInvitation(false)
       }
     }
     void accept()
-  }, [token, attemptedToken])
+  }, [token, attemptedToken, invitationRetry])
   useEffect(() => {
     if (status !== 'pending' || !roomId || !user?.id || !supabase) return
     const client = supabase
@@ -972,8 +1103,16 @@ export function JoinRoomInvitationPage() {
     } finally { setRetryingRequest(false) }
   }
 
-  const serviceSummary = serviceDetails ? [serviceDetails.service_date ? new Date(`${serviceDetails.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'full' }) : '', serviceDetails.service_time ? new Date(`1970-01-01T${serviceDetails.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', serviceDetails.service_location || ''].filter(Boolean).join(' · ') : ''
-  return <main className="song-page"><RoomTopbar /><div className="song-content join-invite-content"><div className="foundation-mark"><UsersRound size={23} /></div><p className="eyebrow"><span className="eyebrow-dot" /> ROOM INVITATION</p>{serviceSummary && status !== 'error' && status !== 'loading' && <section className="join-service-details"><span className="panel-step">NEXT SERVICE</span><b>{serviceSummary}</b></section>}{status === 'loading' ? <><h1>Checking your invitation.</h1><p className="song-subtitle">We’re verifying this link and your signed-in account.</p><div className="song-loading"><LoaderCircle className="spin" size={18} /> Validating invitation…</div></> : status === 'error' ? <><h1>We couldn’t join this room.</h1><p className="song-subtitle">{error}</p><p className="invite-expired-note">This invitation may be invalid, revoked, or expired. Ask the host for a new link.</p><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'pending' ? <><h1>Request sent.</h1><p className="song-subtitle">Your request to join <strong>{roomName}</strong> is waiting for host approval. This page will update when the host responds.</p><div className="song-loading"><LoaderCircle className="spin" size={16} /> Checking request status…</div><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'declined' ? <><h1>Request declined.</h1><p className="song-subtitle">The host declined your request to join <strong>{roomName}</strong>. You can send a new request for the host to review.</p>{error && <p className="song-error" role="alert">{error}</p>}<button className="button button-primary" disabled={retryingRequest} onClick={() => void retryDeclinedRequest()}>{retryingRequest ? <LoaderCircle className="spin" size={15} /> : null}{retryingRequest ? 'Sending request…' : 'Request again'}</button><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : <><h1>You’re in.</h1><p className="song-subtitle">You joined <strong>{roomName}</strong>. Your team’s set is ready when the host starts a session.</p>{activeSessionId && <ButtonLink to={`/sessions/${activeSessionId}/${canControlSession ? 'host' : 'display'}`} size="lg">{canControlSession ? 'Open live session' : 'Join live session'} <ArrowUpRight size={15} /></ButtonLink>}<ButtonLink to={`/rooms/${roomId}`} variant="secondary">Open room <ArrowUpRight size={15} /></ButtonLink></>}</div></main>
+  function retryInvitation() {
+    if (retryingInvitation) return
+    attemptedToken.current = ''
+    setError('')
+    setStatus('loading')
+    setInvitationRetry((current) => current + 1)
+  }
+
+  const serviceSummary = [serviceDetails?.service_date ? new Date(`${serviceDetails.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'full' }) : '', serviceDetails?.service_time ? new Date(`1970-01-01T${serviceDetails.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', serviceDetails?.service_location || ''].filter(Boolean).join(' · ')
+  return <main className="song-page"><RoomTopbar /><div className="song-content join-invite-content"><div className="foundation-mark"><UsersRound size={23} /></div><p className="eyebrow"><span className="eyebrow-dot" /> ROOM INVITATION</p>{serviceSummary && status !== 'error' && status !== 'loading' && <section className="join-service-details"><span className="panel-step">NEXT SERVICE</span><b>{serviceSummary}</b></section>}{status === 'loading' ? <><h1>Checking your invitation.</h1><p className="song-subtitle">We’re verifying this link and your signed-in account.</p><div className="song-loading"><LoaderCircle className="spin" size={18} /> Validating invitation…</div></> : status === 'error' ? <><h1>We couldn’t join this room.</h1><p className="song-subtitle">{error}</p><p className="invite-expired-note">If this was a temporary connection issue, retry this invitation. Expired or revoked links need a new invitation from the host.</p><button className="button button-primary" disabled={retryingInvitation} onClick={retryInvitation}>{retryingInvitation && <LoaderCircle className="spin" size={15} />} Try invitation again</button><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'pending' ? <><h1>Request sent.</h1><p className="song-subtitle">Your request to join <strong>{roomName}</strong> is waiting for host approval. This page will update when the host responds.</p><div className="song-loading"><LoaderCircle className="spin" size={16} /> Checking request status…</div><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : status === 'declined' ? <><h1>Request declined.</h1><p className="song-subtitle">The host declined your request to join <strong>{roomName}</strong>. You can send a new request for the host to review.</p>{error && <p className="song-error" role="alert">{error}</p>}<button className="button button-primary" disabled={retryingRequest} onClick={() => void retryDeclinedRequest()}>{retryingRequest ? <LoaderCircle className="spin" size={15} /> : null}{retryingRequest ? 'Sending request…' : 'Request again'}</button><ButtonLink to="/rooms" variant="secondary">Go to your rooms</ButtonLink></> : <><h1>You’re in.</h1><p className="song-subtitle">You joined <strong>{roomName}</strong>. Your team’s set is ready when the host starts a session.</p>{activeSessionId && <ButtonLink to={`/sessions/${activeSessionId}/${canControlSession ? 'host' : 'display'}`} size="lg">{canControlSession ? 'Open live session' : 'Join live session'} <ArrowUpRight size={15} /></ButtonLink>}<ButtonLink to={`/rooms/${roomId}`} variant="secondary">Open room <ArrowUpRight size={15} /></ButtonLink></>}</div></main>
 }
 
 export function RoomMembersPage() {

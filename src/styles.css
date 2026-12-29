@@ -790,17 +790,25 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .login-music-floater-six { top:82%; right:-18px; width:19px; height:19px; opacity:.32; animation-delay:-3.7s; }
 .login-page-card { padding:22px; border-color:#c7ed694f; box-shadow:0 25px 70px #0007,0 0 34px #b7eb4d1c,inset 0 0 0 1px #d7f37812,inset 0 1px #ffffff0b; transition:border-color .22s ease,box-shadow .22s ease; }
 .login-page-card:focus-within { border-color:#d7f37891; box-shadow:0 25px 70px #0007,0 0 42px #b7eb4d2b,inset 0 0 0 1px #d7f37820,inset 0 1px #ffffff0b; }
-.login-page-card .login-sign-in { display:grid; grid-template-columns:28px minmax(0,1fr) 28px; align-items:center; gap:0; min-height:48px; padding:0 12px; border:1px solid #f0ffa8; border-radius:8px; color:#17200e; background:linear-gradient(112deg,#c6e965,#dcfa84 48%,#c9ed69); box-shadow:0 8px 22px #b7eb4d20,inset 0 1px #ffffff85; transition:transform .18s ease,filter .18s ease,box-shadow .18s ease; }
+.login-page-card .login-sign-in { position:relative; isolation:isolate; display:grid; grid-template-columns:28px minmax(0,1fr) 28px; align-items:center; gap:0; min-height:48px; overflow:hidden; padding:0 12px; border:1px solid #f0ffa8; border-radius:8px; color:#17200e; background:linear-gradient(112deg,#c6e965,#dcfa84 48%,#c9ed69); box-shadow:0 8px 22px #b7eb4d20,inset 0 1px #ffffff85; transition:transform .18s ease,filter .18s ease,box-shadow .18s ease; }
 .login-page-card .login-sign-in:hover:not(:disabled) { filter:brightness(1.06); box-shadow:0 9px 26px #b7eb4d35,inset 0 1px #ffffffa0; }
 .login-page-card .login-sign-in:active:not(:disabled) { transform:translateY(1px); }
 .login-page-card .login-sign-in:focus-visible { outline:2px solid #eaffab; outline-offset:3px; }
-.login-sign-in-mark { display:grid; width:28px; height:28px; place-items:center; border:1px solid #24340c35; border-radius:50%; color:#263713; background:#ffffff35; }
-.login-sign-in-label { text-align:center; font-size:13px; font-weight:750; letter-spacing:.015em; }
-.login-sign-in-equalizer { display:flex; height:25px; align-items:center; justify-content:flex-end; gap:3px; }
+.login-sign-in-mark { position:relative; z-index:1; display:grid; width:28px; height:28px; place-items:center; border:1px solid #24340c35; border-radius:50%; color:#263713; background:#ffffff35; transition:color .2s ease,border-color .2s ease,background-color .2s ease; }
+.login-sign-in-label { position:relative; z-index:1; text-align:center; font-size:13px; font-weight:750; letter-spacing:.015em; transition:color .2s ease,text-shadow .2s ease; }
+.login-sign-in-equalizer { position:relative; z-index:1; display:flex; height:25px; align-items:center; justify-content:flex-end; gap:3px; }
 .login-sign-in-equalizer i { display:block; width:3px; height:7px; border-radius:3px; background:#35451d; transform-origin:center; animation:login-sign-in-beat .62s ease-in-out infinite alternate; }
 .login-sign-in-equalizer i:nth-child(2) { height:14px; animation-delay:-.2s; }
 .login-sign-in-equalizer i:nth-child(3) { height:20px; animation-delay:-.43s; }
 .login-sign-in-equalizer i:nth-child(4) { height:11px; animation-delay:-.31s; }
+.login-sign-in.is-entering { color:#eaffbf; border-color:#dcff82; background:linear-gradient(90deg,#0b130b,#132213 32%,#081008 50%,#132213 68%,#0b130b); box-shadow:0 0 25px #a6ed4b45,inset 0 0 18px #8ecb3c14; cursor:progress; }
+.login-sign-in.is-entering::before,.login-sign-in.is-entering::after { position:absolute; top:50%; left:50%; z-index:0; display:block; width:48px; height:48px; border-radius:50%; content:""; pointer-events:none; transform:translate(-50%,-50%); }
+.login-sign-in.is-entering::before { border:1px solid #e0ff8b; background:radial-gradient(circle,#010301 0 30%,#071107 42%,#253e1b 48%,#b5ec59 53%,#24451c 58%,#091109 72%); box-shadow:0 0 14px #b8f15d8a,0 0 29px #98d74c44; animation:login-portal-pulse .85s ease-in-out infinite alternate; }
+.login-sign-in.is-entering::after { width:58px; height:58px; border:1px dashed #d7f378ad; box-shadow:0 0 12px #a6ed4b40; animation:login-portal-orbit 1.25s linear infinite; }
+.login-sign-in.is-entering .login-sign-in-mark { color:#ddfb90; border-color:#d7f3785c; background:#0911098c; animation:login-note-sucked 1s ease-in-out infinite alternate; }
+.login-sign-in.is-entering .login-sign-in-label { color:#f1ffd4; text-shadow:0 0 11px #d7f3789c; }
+.login-sign-in.is-entering .login-sign-in-equalizer { animation:login-bars-sucked 1s ease-in-out infinite alternate; }
+.login-sign-in.is-entering .login-sign-in-equalizer i { background:#d7f378; }
 .login-page-card { position:relative; isolation:isolate; overflow:hidden; }
 .login-page-card::before,.login-page-card::after { position:absolute; z-index:0; width:230px; height:230px; border-radius:50%; content:""; pointer-events:none; filter:blur(12px); }
 .login-page-card::before { top:-145px; left:-125px; background:radial-gradient(circle,#c8e88929 0,#a9d27312 42%,transparent 72%); animation:login-card-float-one 9s ease-in-out infinite alternate; }
@@ -852,7 +860,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @keyframes login-card-float-two { from { transform:translate3d(8px,4px,0) scale(.92); } to { transform:translate3d(-36px,-46px,0) scale(1.13); } }
 @keyframes login-music-drift { 0%,100% { transform:translate3d(0,0,0) rotate(-8deg); } 50% { transform:translate3d(0,-12px,0) rotate(8deg); } }
 @keyframes login-sign-in-beat { from { transform:scaleY(.56); opacity:.68; } to { transform:scaleY(1); opacity:1; } }
-@media(prefers-reduced-motion:reduce) { .login-page-card::before,.login-page-card::after,.login-music-floater { animation:none; } }
+@keyframes login-portal-pulse { from { opacity:.72; transform:translate(-50%,-50%) scale(.76) rotate(-12deg); } to { opacity:1; transform:translate(-50%,-50%) scale(1.08) rotate(12deg); } }
+@keyframes login-portal-orbit { from { transform:translate(-50%,-50%) rotate(0deg) scale(.88); } to { transform:translate(-50%,-50%) rotate(360deg) scale(1.08); } }
+@keyframes login-note-sucked { from { opacity:1; transform:translateX(0) scale(1) rotate(0deg); } to { opacity:.36; transform:translateX(clamp(70px,calc(50vw - 34px),150px)) scale(.24) rotate(260deg); } }
+@keyframes login-bars-sucked { from { opacity:1; transform:translateX(0) scale(1); } to { opacity:.28; transform:translateX(clamp(-150px,calc(34px - 50vw),-70px)) scale(.24); } }
+@media(prefers-reduced-motion:reduce) { .login-page-card::before,.login-page-card::after,.login-music-floater,.login-sign-in-equalizer i,.login-sign-in.is-entering::before,.login-sign-in.is-entering::after,.login-sign-in.is-entering .login-sign-in-mark,.login-sign-in.is-entering .login-sign-in-equalizer { animation:none; } }
 
 .auth-layout { min-height:100vh; min-height:100svh; min-height:100dvh; }
 .auth-main { box-sizing:border-box; min-height:100vh; min-height:100svh; min-height:100dvh; }

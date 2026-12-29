@@ -142,9 +142,9 @@ export function LoginPage() {
             <div className="form-row-end"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Forgot password?</Link></div>
             {error && <AuthNotice kind="error">{error}</AuthNotice>}
             {needsConfirmation && <div className="login-confirmation-recovery"><button type="button" className="button button-secondary" disabled={resendingConfirmation} onClick={() => void resendConfirmation()}>{resendingConfirmation && <LoaderCircle className="spin" size={14} />} {resendingConfirmation ? 'Sending confirmation...' : 'Resend confirmation email'}</button>{confirmationError && <AuthNotice kind="error">{confirmationError}</AuthNotice>}{confirmationMessage && <AuthNotice kind="success">{confirmationMessage}</AuthNotice>}</div>}
-            <button className="button button-primary auth-submit login-sign-in" disabled={pending || googlePending}>
+            <button className={`button button-primary auth-submit login-sign-in${pending ? ' is-entering' : ''}`} disabled={pending || googlePending}>
               <span className="login-sign-in-mark" aria-hidden="true">{pending ? <LoaderCircle className="spin" size={16} /> : <Music2 size={17} strokeWidth={2.2} />}</span>
-              <span className="login-sign-in-label">Sign in</span>
+              <span className="login-sign-in-label">{pending ? 'Signing in...' : 'Sign in'}</span>
               <span className="login-sign-in-equalizer" aria-hidden="true"><i /><i /><i /><i /></span>
             </button>
             <p className="auth-legal">By signing in, you agree to our <Link to="/terms"><strong>Terms and Conditions</strong></Link> and <Link to="/privacy"><strong>Data Privacy Policy</strong></Link>.</p>

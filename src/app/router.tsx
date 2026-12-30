@@ -2,6 +2,7 @@ import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocatio
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Building2, Guitar, House, MonitorPlay, Music2, Radio, RefreshCw, Smartphone, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../components/ui/button'
+import { LoadingEqualizer } from '../components/ui/loading-equalizer'
 import { AppShell } from '../components/shared/app-shell'
 import { PwaStatus } from '../components/shared/pwa-status'
 import { InstallAppButton } from '../components/shared/install-app-button'
@@ -202,7 +203,7 @@ export const router = createBrowserRouter([
 ])
 
 export function AppRouter() {
-  return <AuthProvider><LaunchIntro /><PwaStatus /><Suspense fallback={<div className="auth-loading">Opening your Praisely workspace…</div>}><RouterProvider router={router} /></Suspense></AuthProvider>
+  return <AuthProvider><LaunchIntro /><PwaStatus /><Suspense fallback={<div className="auth-loading"><LoadingEqualizer size={19} /> Opening your Praisely workspace…</div>}><RouterProvider router={router} /></Suspense></AuthProvider>
 }
 
 function LaunchIntro() {

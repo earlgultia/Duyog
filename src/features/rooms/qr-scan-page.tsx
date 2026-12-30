@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import QrScanner from 'qr-scanner'
-import { ArrowLeft, Camera, ImagePlus, LoaderCircle, ScanLine } from 'lucide-react'
+import { ArrowLeft, Camera, ImagePlus, ScanLine } from 'lucide-react'
+import { LoadingEqualizer as LoaderCircle } from '../../components/ui/loading-equalizer'
 import { ButtonLink } from '../../components/ui/button'
 
 function invitationPath(value: string) {

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ArrowUpRight, Building2, Check, ImagePlus, LoaderCircle, LockKeyhole, Music2, Plus, Radio, Search, Settings2, Trash2, UsersRound, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Building2, Check, ImagePlus, LockKeyhole, Music2, Plus, Radio, Search, Settings2, Trash2, UsersRound, X } from 'lucide-react'
+import { LoadingEqualizer as LoaderCircle } from '../../components/ui/loading-equalizer'
 import { z } from 'zod'
 import { ButtonLink } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase/client'
@@ -115,16 +116,21 @@ function OrganizationSettings({ organization, canManage, onSaved }: { organizati
     const contentType = file.type.startsWith('image/') ? file.type : fallbackTypes[safeExtension] || `image/${safeExtension}`
     const objectPath = `${organization.id}/logo.${safeExtension}`
     setUploadingLogo(true)
-    const { error: uploadError } = await supabase.storage.from('organization-logos').upload(objectPath, file, { upsert: true, contentType, cacheControl: '0' })
-    if (uploadError) {
-      setError(uploadError.message.includes('Bucket not found') ? 'Organization logo storage is not set up yet. Run the organization logo SQL from the Supabase folder first.' : uploadError.message)
+    try {
+      const { error: uploadError } = await supabase.storage.from('organization-logos').upload(objectPath, file, { upsert: true, contentType, cacheControl: '0' })
+      if (uploadError) {
+        const storageSetupError = /bucket not found|row-level security|row level security/i.test(uploadError.message)
+        setError(storageSetupError ? 'Supabase is blocking organization logo storage. Run supabase/migrations/202612270052_repair_organization_logo_storage_policies.sql in the Supabase SQL Editor, then try again.' : uploadError.message)
+        return
+      }
+      const url = `${supabase.storage.from('organization-logos').getPublicUrl(objectPath).data.publicUrl}?v=${Date.now()}`
+      setLogoUrl(url)
+      setMessage('Logo uploaded. Save organization to apply it.')
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : 'Could not upload this organization logo. Check your connection and try again.')
+    } finally {
       setUploadingLogo(false)
-      return
     }
-    const url = `${supabase.storage.from('organization-logos').getPublicUrl(objectPath).data.publicUrl}?v=${Date.now()}`
-    setLogoUrl(url)
-    setUploadingLogo(false)
-    setMessage('Logo uploaded. Save organization to apply it.')
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(''); setMessage('')

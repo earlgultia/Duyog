@@ -482,3 +482,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 257 organization member management resilience: member loads ignore stale refreshes, preserve membership rows when profile lookup fails, and provide retryable load errors; add, role change, remove, and leave actions now recover from thrown requests and clear pending states reliably.
 
 - [x] Phase 258 reusable playlist template resilience: template list refresh, apply, duplicate, and save now catch network exceptions, show retryable errors, and always clear busy states; failed template loads leave the room’s current draft intact.
+
+- [x] Phase 259 organization logo upload RLS repair: added an idempotent Supabase migration that rebuilds the organization logo bucket and owner/manager storage policies; upload exceptions now clear the spinner and point to the exact migration when Supabase reports an RLS/storage setup error.
+
+- [x] Phase 260 music equalizer loading feedback: the shared loading indicator now uses staggered Praisely equalizer bars across page loads and pending actions, with a static rendering for reduced-motion preferences.

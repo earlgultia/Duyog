@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, AudioLines, BadgeCheck, Eye, EyeOff, LoaderCircle, Music2 } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, AudioLines, BadgeCheck, Eye, EyeOff, Music2 } from 'lucide-react'
+import { LoadingEqualizer as LoaderCircle } from '../../components/ui/loading-equalizer'
 import { z } from 'zod'
 import { ButtonLink } from '../../components/ui/button'
 import { AppShell } from '../../components/shared/app-shell'

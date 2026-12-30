@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { LoaderCircle } from 'lucide-react'
+import { LoadingEqualizer as LoaderCircle } from '../../components/ui/loading-equalizer'
 import { useAuth } from './auth-provider'
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {

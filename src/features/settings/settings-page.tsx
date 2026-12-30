@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, LoaderCircle, Save, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Save, SlidersHorizontal } from 'lucide-react'
+import { LoadingEqualizer as LoaderCircle } from '../../components/ui/loading-equalizer'
 import { z } from 'zod'
 import { supabase } from '../../lib/supabase/client'
 import { useAuth } from '../auth/auth-provider'

@@ -303,6 +303,9 @@ export function SongDetailPage() {
   const [error, setError] = useState('')
   const [showChords, setShowChords] = useState(true)
   const [transposeKey, setTransposeKey] = useState('')
+  const [savedTransposeKey, setSavedTransposeKey] = useState('')
+  const [savingTranspose, setSavingTranspose] = useState(false)
+  const [transposeMessage, setTransposeMessage] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
@@ -310,18 +313,26 @@ export function SongDetailPage() {
   const [canEdit, setCanEdit] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
   const { user } = useAuth()
-  useEffect(() => { setTransposeKey(song?.original_key ? normalizeSongKey(song.original_key) : '') }, [song?.id, song?.original_key])
+  const loadedTransposeSongId = useRef('')
   const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to open this song.'); setLoading(false); return }
     if (showLoading) { setLoading(true); setError('') }
-    const [{ data, error: songError }, { data: sectionData, error: sectionError }, { data: favorite, error: favoriteError }] = await Promise.all([
+    const [{ data, error: songError }, { data: sectionData, error: sectionError }, { data: favorite, error: favoriteError }, { data: transposePreference, error: transposeError }] = await Promise.all([
       supabase.from('songs').select('id,owner_id,organization_id,title,artist,composer,original_key,bpm,genre,updated_at,time_signature,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
       supabase.from('song_sections').select('id,name,position,chordpro').eq('song_id', id).order('position'),
       supabase.from('song_favorites').select('song_id').eq('song_id', id).maybeSingle(),
+      supabase.from('song_transpositions').select('target_key').eq('song_id', id).maybeSingle(),
     ])
     if (songError || sectionError || favoriteError || !data) setError(songError?.message ?? sectionError?.message ?? favoriteError?.message ?? 'Song could not be found.')
     else {
       setSong(data); setSections(sectionData ?? []); setIsFavorite(Boolean(favorite))
+      if (loadedTransposeSongId.current !== data.id) {
+        loadedTransposeSongId.current = data.id
+        const preferredKey = transposePreference?.target_key ? normalizeSongKey(transposePreference.target_key) : ''
+        setSavedTransposeKey(preferredKey)
+        setTransposeKey(preferredKey || (data.original_key ? normalizeSongKey(data.original_key) : ''))
+      }
+      setTransposeMessage(transposeError ? 'Saved key preference is unavailable. Apply migration 202612270049_user_song_transpositions.sql in Supabase to save this choice.' : '')
       const { data: membership } = data.organization_id && user ? await supabase.from('organization_members').select('role').eq('organization_id', data.organization_id).eq('user_id', user.id).maybeSingle() : { data: null }
       setCanEdit(data.owner_id === user?.id || ['owner','admin','music_director'].includes(membership?.role ?? ''))
     }
@@ -374,6 +385,25 @@ export function SongDetailPage() {
     else setIsFavorite(!isFavorite)
   }
 
+  async function saveSongTransposition() {
+    if (!supabase || !user || !song || savingTranspose || !hasValidBaseKey) return
+    setSavingTranspose(true); setTransposeMessage('')
+    try {
+      const result = selectedKey === baseKey
+        ? await supabase.from('song_transpositions').delete().eq('song_id', song.id).eq('user_id', user.id)
+        : await supabase.from('song_transpositions').upsert({ user_id: user.id, song_id: song.id, target_key: selectedKey, updated_at: new Date().toISOString() }, { onConflict: 'user_id,song_id' })
+      if (result.error) setTransposeMessage(result.error.message)
+      else {
+        setSavedTransposeKey(selectedKey === baseKey ? '' : selectedKey)
+        setTransposeMessage(selectedKey === baseKey ? 'Original key preference restored.' : `Transpose to ${selectedKey} saved for your account.`)
+      }
+    } catch (saveError) {
+      setTransposeMessage(saveError instanceof Error ? saveError.message : 'Could not save your transposition. Your current selection is still shown; try again.')
+    } finally {
+      setSavingTranspose(false)
+    }
+  }
+
   async function duplicateSong() {
     if (!supabase || !song || duplicating) return
     setDuplicating(true); setError('')
@@ -405,6 +435,7 @@ export function SongDetailPage() {
   const transposeAmount = baseKey && selectedKey ? keyTransposition(baseKey, selectedKey) ?? 0 : 0
   const isMinorKey = /m$/i.test(baseKey)
   const availableTransposeKeys = isMinorKey ? minorSongKeys : majorSongKeys
+  const transposeSelectionDirty = selectedKey !== (savedTransposeKey || baseKey)
   return <main className="song-page">
     <SongTopbar>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary"><Pencil size={14} /> Edit song</ButtonLink>}</SongTopbar>
     <div className="song-content detail-content">
@@ -422,7 +453,23 @@ export function SongDetailPage() {
           {isOwner && <button className="button button-ghost danger-text" onClick={() => void deleteSong()} disabled={deleting}>{deleting ? <LoaderCircle className="spin" size={15} /> : <Trash2 size={15} />} Remove</button>}
         </div>
       </header>
-      <section className="song-transpose-panel" aria-label="Transpose this song"><label htmlFor="song-transpose-key"><span>Transpose to</span><select id="song-transpose-key" value={selectedKey} disabled={!hasValidBaseKey || sections.length === 0} onChange={(event) => setTransposeKey(event.target.value)}><option value="">Select a key</option>{baseKey && !availableTransposeKeys.includes(baseKey) && <option value={baseKey}>{baseKey} (original)</option>}{availableTransposeKeys.map((key) => <option key={key} value={key}>{key}</option>)}</select></label><p>{hasValidBaseKey ? selectedKey === baseKey ? `Showing the original key of ${baseKey}. Choose another key to transpose all song sections.` : `Showing every section in ${selectedKey}, transposed from the original key of ${baseKey}.` : 'Set a supported original song key in Edit Song to enable transposition.'} Your saved song remains unchanged.</p>{transposeAmount !== 0 && <button type="button" className="button button-ghost" onClick={() => setTransposeKey(baseKey)}>Reset key</button>}</section>
+            <section className="song-transpose-panel" aria-label="Transpose this song">
+        <label htmlFor="song-transpose-key">
+          <span>Transpose to</span>
+          <select id="song-transpose-key" value={selectedKey} disabled={!hasValidBaseKey || sections.length === 0} onChange={(event) => { setTransposeKey(event.target.value); setTransposeMessage('') }}>
+            <option value="">Select a key</option>
+            {baseKey && !availableTransposeKeys.includes(baseKey) && <option value={baseKey}>{baseKey} (original)</option>}
+            {availableTransposeKeys.map((key) => <option key={key} value={key}>{key}</option>)}
+          </select>
+        </label>
+        <p>{hasValidBaseKey ? selectedKey === baseKey ? `Showing the original key of ${baseKey}. Choose another key to transpose all song sections.` : `Showing every section in ${selectedKey}, transposed from the original key of ${baseKey}.` : 'Set a supported original song key in Edit Song to enable transposition.'} The shared song stays unchanged.</p>
+        <button type="button" className="button button-secondary" disabled={!user || !hasValidBaseKey || !transposeSelectionDirty || savingTranspose} onClick={() => void saveSongTransposition()}>
+          {savingTranspose ? <LoaderCircle className="spin" size={14} /> : null}
+          {savingTranspose ? 'Saving key…' : selectedKey === baseKey ? 'Save original key' : 'Save transposition'}
+        </button>
+        {transposeSelectionDirty && savedTransposeKey && <button type="button" className="button button-ghost" disabled={savingTranspose} onClick={() => { setTransposeKey(savedTransposeKey || baseKey); setTransposeMessage('') }}>Restore saved key</button>}
+        {transposeMessage && <small className="song-transpose-message" role="status">{transposeMessage}</small>}
+      </section>
       {song.description && <p className="song-description">{song.description}</p>}
       <div className="detail-section-title"><h2>Song sections <span>{String(sections.length).padStart(2, '0')}</span></h2>{canEdit && <ButtonLink to={`/songs/${song.id}/edit`} variant="ghost"><Pencil size={14} /> Edit sections</ButtonLink>}</div>
       {sections.length ? <div className="detail-section-list">{sections.map((section, index) => <article className="detail-section-card" key={section.id}><div className="detail-section-head"><span>{String(index + 1).padStart(2, '0')}</span><h3>{section.name}</h3></div>{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} transpose={transposeAmount} preferFlats={selectedKey.includes('b')} /> : <p className="preview-empty">Instrumental or empty section</p>}</article>)}</div> : <div className="song-empty compact"><Music2 size={20} /><p>This song has no sections yet.</p>{isOwner && <ButtonLink to={`/songs/${song.id}/edit`} variant="secondary">Add sections</ButtonLink>}</div>}

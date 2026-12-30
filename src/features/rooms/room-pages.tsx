@@ -687,9 +687,23 @@ export function RoomPlaylistPage() {
     setError(''); setAddedSongTitle(''); setCreatedSongTitle('')
     setAddingSongIds((current) => [...current, song.id])
     try {
-      const { data: sections, error: sectionError } = await supabase.from('song_sections').select('name,position,chordpro').eq('song_id', song.id).order('position')
+      const [{ data: sections, error: sectionError }, { data: preference, error: preferenceError }] = await Promise.all([
+        supabase.from('song_sections').select('name,position,chordpro').eq('song_id', song.id).order('position'),
+        supabase.from('song_transpositions').select('target_key').eq('song_id', song.id).maybeSingle(),
+      ])
       if (sectionError) { setError(sectionError.message); return }
-      const snapshot: SongSnapshot = { ...song, sections: sections ?? [] }
+      const originalSections = sections ?? []
+      const targetKey = preference?.target_key ?? ''
+      const semitones = song.original_key && targetKey ? keyTransposition(song.original_key, targetKey) : null
+      const snapshot: SongSnapshot = semitones !== null && targetKey
+        ? {
+            ...song,
+            original_key: targetKey,
+            transpose_base: { original_key: song.original_key, sections: originalSections },
+            sections: originalSections.map((section) => ({ ...section, chordpro: transposeChordPro(section.chordpro, semitones, targetKey.includes('b')) })),
+          }
+        : { ...song, sections: originalSections }
+      if (preferenceError) setError(`Added ${song.title} in its original key. Could not load your saved transposition; apply migration 202612270049_user_song_transpositions.sql in Supabase.`)
       setItems((current) => [...current, { source_song_id: song.id, snapshot }])
       setAddedSongTitle(song.title)
     } catch (addError) {

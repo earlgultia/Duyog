@@ -363,3 +363,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 198 saved-song transposition: each saved song detail view can transpose every section to a selected major or minor key with sharp/flat-aware chord spelling, while preserving the original saved key and chord chart.
 
 - [x] Phase 199 plain chord-row support: chord-only lines above lyrics (including spaced chord positions) are recognized and transposed alongside inline ChordPro tags across saved-song, editor, playlist, and live previews.
+
+- [x] Phase 200 saved per-user song transpositions: members can save a preferred key for each song without changing the shared chart, and adding that song to a room playlist applies the saved key to its snapshot automatically. Migration `202612270049_user_song_transpositions.sql` creates the private preference table and RLS policies.
+
+- [x] Phase 201 lyrics-only projector: projector audience view hides chord symbols, while the host session and normal member displays retain their chord visibility settings.

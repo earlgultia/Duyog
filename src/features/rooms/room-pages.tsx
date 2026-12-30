@@ -80,22 +80,31 @@ export function RoomListPage() {
   const [requestingOrganizationRoom, setRequestingOrganizationRoom] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const loadSequence = useRef(0)
   const load = useCallback(async (showLoading = true) => {
+    const requestId = ++loadSequence.current
     if (!supabase) { setError('Connect Supabase to load rooms.'); setLoading(false); return }
     if (showLoading) setLoading(true)
     setError('')
-    const { data, error: fetchError } = await supabase.from('rooms').select('id,owner_id,organization_id,name,description,visibility,require_approval,service_date,service_time,service_location,updated_at').is('archived_at', null).order('updated_at', { ascending: false })
-    const { data: memberships, error: membershipError } = user
-      ? await supabase.from('room_memberships').select('room_id,status').eq('user_id', user.id)
-      : { data: [], error: null }
-    if (fetchError || membershipError) setError(fetchError?.message ?? membershipError?.message ?? 'Rooms could not be loaded.')
-    else {
-      const statusByRoom = new Map((memberships ?? []).map((membership) => [membership.room_id, membership.status]))
-      setRooms((data ?? []).map((room) => ({ ...room, membershipStatus: statusByRoom.get(room.id) ?? null })))
+    try {
+      const [roomResult, membershipResult] = await Promise.all([
+        supabase.from('rooms').select('id,owner_id,organization_id,name,description,visibility,require_approval,service_date,service_time,service_location,updated_at').is('archived_at', null).order('updated_at', { ascending: false }),
+        user ? supabase.from('room_memberships').select('room_id,status').eq('user_id', user.id) : Promise.resolve({ data: [], error: null }),
+      ])
+      if (requestId !== loadSequence.current) return
+      if (roomResult.error || membershipResult.error) { setError(roomResult.error?.message ?? membershipResult.error?.message ?? 'Rooms could not be loaded.'); return }
+      const statusByRoom = new Map((membershipResult.data ?? []).map((membership) => [membership.room_id, membership.status]))
+      setRooms((roomResult.data ?? []).map((room) => ({ ...room, membershipStatus: statusByRoom.get(room.id) ?? null })))
+    } catch (loadError) {
+      if (requestId === loadSequence.current) setError(loadError instanceof Error ? loadError.message : 'Could not load rooms. Check your connection and try again.')
+    } finally {
+      if (requestId === loadSequence.current) setLoading(false)
     }
-    setLoading(false)
   }, [user])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { loadSequence.current += 1 }
+  }, [load])
   async function cancelRequest(room: RoomSummary) {
     if (!supabase || room.membershipStatus !== 'pending' || cancelingRequest) return
     setRequestToCancel(room)
@@ -135,11 +144,16 @@ export function RoomListPage() {
   async function requestOrganizationRoom(room: RoomSummary) {
     if (!supabase || !room.organization_id || requestingOrganizationRoom) return
     setRequestingOrganizationRoom(room.id); setError('')
-    const { data, error: requestError } = await supabase.rpc('request_organization_room_access', { p_room_id: room.id })
-    setRequestingOrganizationRoom('')
-    if (requestError) { setError(requestError.message); return }
-    setRooms((current) => current.map((item) => item.id === room.id ? { ...item, membershipStatus: data === 'active' ? 'active' : 'pending' } : item))
-    await load(false)
+    try {
+      const { data, error: requestError } = await supabase.rpc('request_organization_room_access', { p_room_id: room.id })
+      if (requestError) { setError(requestError.message); return }
+      setRooms((current) => current.map((item) => item.id === room.id ? { ...item, membershipStatus: data === 'active' ? 'active' : 'pending' } : item))
+      await load(false)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not request access to this organization room.')
+    } finally {
+      setRequestingOrganizationRoom('')
+    }
   }
   const pendingRooms = rooms.filter((room) => room.membershipStatus === 'pending' || room.membershipStatus === 'revoked')
   useEffect(() => {
@@ -171,20 +185,27 @@ export function ArchivedRoomsPage() {
   const [rooms, setRooms] = useState<RoomSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [retryKey, setRetryKey] = useState(0)
   useEffect(() => {
     let alive = true
     async function load() {
-      if (!supabase) { setError('Connect Supabase to load archived rooms.'); setLoading(false); return }
-      const { data, error: fetchError } = await supabase.from('rooms').select('id,name,description,visibility,require_approval,archived_at,updated_at').not('archived_at', 'is', null).order('archived_at', { ascending: false })
-      if (!alive) return
-      if (fetchError) setError(fetchError.message)
-      else setRooms(data ?? [])
-      setLoading(false)
+      setLoading(true); setError('')
+      try {
+        if (!supabase) { setError('Connect Supabase to load archived rooms.'); return }
+        const { data, error: fetchError } = await supabase.from('rooms').select('id,name,description,visibility,require_approval,archived_at,updated_at').not('archived_at', 'is', null).order('archived_at', { ascending: false })
+        if (!alive) return
+        if (fetchError) setError(fetchError.message)
+        else setRooms(data ?? [])
+      } catch (loadError) {
+        if (alive) setError(loadError instanceof Error ? loadError.message : 'Could not load archived rooms. Check your connection and try again.')
+      } finally {
+        if (alive) setLoading(false)
+      }
     }
     void load()
     return () => { alive = false }
-  }, [])
-  return <main className="song-page"><RoomTopbar><ButtonLink to="/rooms" variant="secondary">Active rooms</ButtonLink></RoomTopbar><div className="song-content"><Link className="song-back" to="/rooms"><ArrowLeft size={14} /> Active rooms</Link><p className="eyebrow"><span className="eyebrow-dot" /> ROOM HISTORY</p><h1>Archived rooms</h1><p className="song-subtitle">Archived rooms keep their playlists and session history. Open a room to restore it.</p>{error && <RoomError message={error} />}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading archived rooms...</div> : rooms.length ? <div className="room-grid">{rooms.map((room, index) => <Link className="room-card" to={`/rooms/${room.id}`} key={room.id}><div className="room-card-top"><span className="room-card-index">ARCHIVE / {String(index + 1).padStart(2, '0')}</span><span className="room-private"><LockKeyhole size={12} /> {room.archived_at ? new Date(room.archived_at).toLocaleDateString() : 'ARCHIVED'}</span></div><h2>{room.name}</h2><p>{room.description || 'A space for your worship team.'}</p><div className="room-card-bottom"><span>Open to restore</span><ArrowUpRight size={16} /></div></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><UsersRound size={21} /></span><h2>No archived rooms.</h2><p>Rooms you archive will appear here and can be restored later.</p></div>}</div></main>
+  }, [retryKey])
+  return <main className="song-page"><RoomTopbar><ButtonLink to="/rooms" variant="secondary">Active rooms</ButtonLink></RoomTopbar><div className="song-content"><Link className="song-back" to="/rooms"><ArrowLeft size={14} /> Active rooms</Link><p className="eyebrow"><span className="eyebrow-dot" /> ROOM HISTORY</p><h1>Archived rooms</h1><p className="song-subtitle">Archived rooms keep their playlists and session history. Open a room to restore it.</p>{error && <RoomError message={error} />}{error && !rooms.length && <button type="button" className="button button-secondary" onClick={() => setRetryKey((current) => current + 1)}>Try loading again</button>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading archived rooms...</div> : rooms.length ? <div className="room-grid">{rooms.map((room, index) => <Link className="room-card" to={`/rooms/${room.id}`} key={room.id}><div className="room-card-top"><span className="room-card-index">ARCHIVE / {String(index + 1).padStart(2, '0')}</span><span className="room-private"><LockKeyhole size={12} /> {room.archived_at ? new Date(room.archived_at).toLocaleDateString() : 'ARCHIVED'}</span></div><h2>{room.name}</h2><p>{room.description || 'A space for your worship team.'}</p><div className="room-card-bottom"><span>Open to restore</span><ArrowUpRight size={16} /></div></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><UsersRound size={21} /></span><h2>No archived rooms.</h2><p>Rooms you archive will appear here and can be restored later.</p></div>}</div></main>
 }
 
 const roomSchema = z.object({ name: z.string().trim().min(2, 'Room name needs at least 2 characters.'), description: z.string(), requireApproval: z.boolean(), serviceDate: z.string(), serviceTime: z.string(), serviceLocation: z.string().trim().max(180, 'Service location must be 180 characters or fewer.') })
@@ -923,11 +944,15 @@ function SavedPlaylistControls({ roomName, organizationId, userId, availableSong
   const [templateEdit, setTemplateEdit] = useState<{ id: string | null; name: string } | null>(null)
   const refresh = useCallback(async () => {
     if (!supabase || !userId) return
-    const query = supabase.from('playlist_templates').select('id,name,organization_id,updated_at').order('updated_at', { ascending: false }).limit(100)
-    const scope = organizationId ? `owner_id.eq.${userId},organization_id.eq.${organizationId}` : `owner_id.eq.${userId}`
-    const { data, error: loadError } = await query.or(scope)
-    if (loadError) { setError(loadError.message); return }
-    setTemplates(data ?? [])
+    try {
+      const query = supabase.from('playlist_templates').select('id,name,organization_id,updated_at').order('updated_at', { ascending: false }).limit(100)
+      const scope = organizationId ? `owner_id.eq.${userId},organization_id.eq.${organizationId}` : `owner_id.eq.${userId}`
+      const { data, error: loadError } = await query.or(scope)
+      if (loadError) { setError(loadError.message); return }
+      setTemplates(data ?? [])
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load saved playlist templates. Try again.')
+    }
   }, [organizationId, userId])
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => {
@@ -946,41 +971,50 @@ function SavedPlaylistControls({ roomName, organizationId, userId, availableSong
   async function applyTemplate() {
     if (!supabase || !selectedId) return
     setLoading(true); setMessage(''); setError('')
-    const { data, error: loadError } = await supabase.from('playlist_template_songs').select('source_song_id,snapshot').eq('playlist_id', selectedId).order('position')
-    setLoading(false)
-    if (loadError) { setError(loadError.message); return }
-    if ((data ?? []).some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
-      setError('This template includes a song that is not available to this room. Choose another template or update its song list first.')
-      return
+    try {
+      const { data, error: loadError } = await supabase.from('playlist_template_songs').select('source_song_id,snapshot').eq('playlist_id', selectedId).order('position')
+      if (loadError) { setError(loadError.message); return }
+      if ((data ?? []).some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
+        setError('This template includes a song that is not available to this room. Choose another template or update its song list first.')
+        return
+      }
+      onApply((data ?? []).map((item) => ({ source_song_id: item.source_song_id, snapshot: item.snapshot as SongSnapshot })))
+      setConfirmApplyTemplate(false)
+      setMessage('Template loaded into this editor. Save the room playlist to apply it.')
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load this template. Your current set is unchanged.')
+    } finally {
+      setLoading(false)
     }
-    onApply((data ?? []).map((item) => ({ source_song_id: item.source_song_id, snapshot: item.snapshot as SongSnapshot })))
-    setConfirmApplyTemplate(false)
-    setMessage('Template loaded into this editor. Save the room playlist to apply it.')
   }
 
   async function duplicateTemplate() {
     if (!supabase || !selectedTemplate || !userId) return
     setLoading(true); setMessage(''); setError('')
-    const { data: templateItems, error: loadError } = await supabase.from('playlist_template_songs').select('source_song_id,snapshot').eq('playlist_id', selectedTemplate.id).order('position')
-    if (loadError) { setLoading(false); setError(loadError.message); return }
-    if ((templateItems ?? []).some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
+    try {
+      const { data: templateItems, error: loadError } = await supabase.from('playlist_template_songs').select('source_song_id,snapshot').eq('playlist_id', selectedTemplate.id).order('position')
+      if (loadError) { setError(loadError.message); return }
+      if ((templateItems ?? []).some((item) => item.source_song_id && !availableSongIds.includes(item.source_song_id))) {
+        setError('This template includes a song that is not available to this room, so it cannot be copied here.')
+        return
+      }
+      const name = `Copy of ${selectedTemplate.name}`.slice(0, 120)
+      const { data: newTemplateId, error: duplicateError } = await supabase.rpc('save_playlist_template', {
+        p_name: name,
+        p_description: null,
+        p_organization_id: null,
+        p_items: (templateItems ?? []).map((item) => ({ source_song_id: item.source_song_id, snapshot: item.snapshot })),
+        p_template_id: null,
+      })
+      if (duplicateError || !newTemplateId) { setError(duplicateError?.message ?? 'Could not duplicate this playlist template.'); return }
+      setSelectedId(newTemplateId)
+      setMessage(`Personal copy created: ${name}.`)
+      await refresh()
+    } catch (duplicateError) {
+      setError(duplicateError instanceof Error ? duplicateError.message : 'Could not duplicate this playlist template. Try again.')
+    } finally {
       setLoading(false)
-      setError('This template includes a song that is not available to this room, so it cannot be copied here.')
-      return
     }
-    const name = `Copy of ${selectedTemplate.name}`.slice(0, 120)
-    const { data: newTemplateId, error: duplicateError } = await supabase.rpc('save_playlist_template', {
-      p_name: name,
-      p_description: null,
-      p_organization_id: null,
-      p_items: (templateItems ?? []).map((item) => ({ source_song_id: item.source_song_id, snapshot: item.snapshot })),
-      p_template_id: null,
-    })
-    setLoading(false)
-    if (duplicateError || !newTemplateId) { setError(duplicateError?.message ?? 'Could not duplicate this playlist template.'); return }
-    setSelectedId(newTemplateId)
-    setMessage(`Personal copy created: ${name}.`)
-    await refresh()
   }
 
   function beginTemplateSave(templateId: string | null) {
@@ -996,13 +1030,16 @@ function SavedPlaylistControls({ roomName, organizationId, userId, availableSong
       return
     }
     setSaving(true); setMessage(''); setError('')
-    const { data, error: saveError } = await supabase.rpc('save_playlist_template', {
-      p_name: name.trim(), p_description: null, p_organization_id: templateId && selectedTemplate?.organization_id ? selectedTemplate.organization_id : shareWithOrganization ? organizationId : null,
-      p_items: items, p_template_id: templateId,
-    })
-    setSaving(false)
-    if (saveError) setError(saveError.message)
-    else { setMessage(templateId ? 'Playlist template updated.' : shareWithOrganization ? 'Shared organization playlist saved.' : 'Personal playlist template saved.'); setSelectedId(data ?? ''); setTemplateEdit(null); await refresh() }
+    try {
+      const { data, error: saveError } = await supabase.rpc('save_playlist_template', {
+        p_name: name.trim(), p_description: null, p_organization_id: templateId && selectedTemplate?.organization_id ? selectedTemplate.organization_id : shareWithOrganization ? organizationId : null,
+        p_items: items, p_template_id: templateId,
+      })
+      if (saveError) setError(saveError.message)
+      else { setMessage(templateId ? 'Playlist template updated.' : shareWithOrganization ? 'Shared organization playlist saved.' : 'Personal playlist template saved.'); setSelectedId(data ?? ''); setTemplateEdit(null); await refresh() }
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save this playlist template. Your room draft is unchanged.')
+    } finally { setSaving(false) }
   }
 
   async function deleteTemplate() {
@@ -1277,37 +1314,50 @@ export function RoomMembersPage() {
   const [memberToRemove, setMemberToRemove] = useState<RoomMember | null>(null)
   const [updatingMemberId, setUpdatingMemberId] = useState('')
   const [error, setError] = useState('')
+  const loadSequence = useRef(0)
   const load = useCallback(async (showLoading = true) => {
+    const requestId = ++loadSequence.current
     if (!supabase) { setError('Connect Supabase to manage members.'); setLoading(false); return }
     if (showLoading) setLoading(true)
     setError('')
-    const [{ data: room }, { data, error: fetchError }] = await Promise.all([
-      supabase.from('rooms').select('name,owner_id').eq('id', id).single(),
-      supabase.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at'),
-    ])
-    if (fetchError || !room) setError(fetchError?.message ?? 'Room was not found.')
-    else {
+    try {
+      const [{ data: room, error: roomError }, { data, error: fetchError }] = await Promise.all([
+        supabase.from('rooms').select('name,owner_id').eq('id', id).single(),
+        supabase.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at'),
+      ])
+      if (requestId !== loadSequence.current) return
+      if (fetchError || roomError || !room) { setError(fetchError?.message ?? roomError?.message ?? 'Room was not found.'); return }
       const roomMembers = (data ?? []) as RoomMember[]
       const memberIds = [...new Set(roomMembers.map((member) => member.user_id))]
-      const { data: profiles } = memberIds.length
-        ? await supabase.from('profiles').select('id,display_name,full_name,instrument_role,avatar_url').in('id', memberIds)
-        : { data: [] }
+      let profiles: Array<{ id: string; display_name: string | null; full_name: string | null; instrument_role: string | null; avatar_url: string | null }> = []
+      let profileError = ''
+      if (memberIds.length) {
+        try {
+          const result = await supabase.from('profiles').select('id,display_name,full_name,instrument_role,avatar_url').in('id', memberIds)
+          profiles = result.data ?? []
+          profileError = result.error?.message ?? ''
+        } catch (loadProfilesError) {
+          profileError = loadProfilesError instanceof Error ? loadProfilesError.message : 'Member profile details could not be loaded.'
+        }
+      }
+      if (requestId !== loadSequence.current) return
       setRoomName(room.name)
       setRoomOwnerId(room.owner_id)
       setMembers(roomMembers.map((member) => {
-        const profile = profiles?.find((item) => item.id === member.user_id)
-        return {
-          ...member,
-          display_name: profile?.display_name,
-          full_name: profile?.full_name,
-          instrument_role: profile?.instrument_role,
-          avatar_url: profile?.avatar_url,
-        }
+        const profile = profiles.find((item) => item.id === member.user_id)
+        return { ...member, display_name: profile?.display_name, full_name: profile?.full_name, instrument_role: profile?.instrument_role, avatar_url: profile?.avatar_url }
       }))
+      if (profileError) setError(`Member list loaded, but profile details could not be refreshed: ${profileError}`)
+    } catch (loadError) {
+      if (requestId === loadSequence.current) setError(loadError instanceof Error ? loadError.message : 'Could not load room members. Check your connection and try again.')
+    } finally {
+      if (requestId === loadSequence.current) setLoading(false)
     }
-    setLoading(false)
   }, [id])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { loadSequence.current += 1 }
+  }, [load])
   useEffect(() => {
     if (!supabase || !id) return
     const client = supabase
@@ -1334,10 +1384,13 @@ export function RoomMembersPage() {
       const { error: updateError } = update.status === 'active'
         ? await supabase.rpc('approve_room_membership', { p_membership_id: memberId })
         : await supabase.from('room_memberships').update(update).eq('id', memberId)
-      if (updateError?.message.includes('This room request is no longer pending')) {
-        const { data: currentMembership } = await supabase.from('room_memberships').select('status').eq('id', memberId).maybeSingle()
-        if (currentMembership?.status === 'active') { setError(''); void load(false) }
-        else setError(updateError.message)
+      const staleRequestError = updateError?.message.toLowerCase().includes('no longer pending') || updateError?.message.toLowerCase().includes('could not be found')
+      if (updateError && update.status === 'active' && staleRequestError) {
+        const { data: currentMembership, error: currentError } = await supabase.from('room_memberships').select('status').eq('id', memberId).maybeSingle()
+        void load(false)
+        if (currentError) setError(currentError.message)
+        else if (currentMembership?.status === 'active') setError('')
+        else setError(currentMembership ? `This request was already handled (${currentMembership.status}). The member list has been refreshed.` : 'This request was already removed. The member list has been refreshed.')
       } else if (updateError) setError(updateError.message)
       else void load(false)
     } catch (updateError) {
@@ -1382,5 +1435,5 @@ export function RoomMembersPage() {
     { key: 'end_session', label: 'End session' },
   ]
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading members…</div>
-  return <main className="song-page"><RoomTopbar>{canManageMembers && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite people</ButtonLink>}</RoomTopbar><div className="song-content members-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName}</Link><p className="eyebrow"><span className="eyebrow-dot" /> TEAM ACCESS</p><h1>Room members</h1><p className="song-subtitle">Membership here is separate from organization membership.</p>{error && <RoomError message={error} />}{members.length > 0 && <div className="members-tools"><label className="song-search"><Search size={15} /><input value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder="Search members or roles" aria-label="Search room members" /></label><label><span>Status</span><select value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value as typeof memberStatusFilter)}><option value="all">All members</option><option value="active">Active</option><option value="pending">Pending requests</option><option value="revoked">Declined</option></select></label><small>{visibleMembers.length} of {members.length}</small></div>}{visibleMembers.length ? <div className="members-table">{visibleMembers.map((member) => <div className="member-row member-row-expanded" key={member.id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || member.full_name || 'Room member'} profile`} /> : member.role === 'host' ? 'H' : member.role === 'co_host' ? 'C' : 'M'}</span><div className="member-identity"><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 8)}`)}</b><small>{member.instrument_role || `Account ${member.user_id.slice(0, 8)}`}</small></div><span className={`member-status status-${member.status}`}>{member.status}</span>{member.role === 'host' ? <span className="member-role">Host</span> : <>{canAssignCoHosts ? <select className="member-role-select" value={member.role} disabled={updatingMemberId === member.id} onChange={(event) => void updateMember(member.id, { role: event.target.value })} aria-label="Member role"><option value="member">Member</option><option value="co_host">Co-host</option></select> : <span className="member-role">{member.role === 'co_host' ? 'Co-host' : 'Member'}</span>}{canManageMembers && (member.status === 'pending' ? <div className="member-request-actions"><button className="button button-primary member-action" disabled={updatingMemberId === member.id} onClick={() => void updateMember(member.id, { status: 'active' })}>{updatingMemberId === member.id ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />} Approve</button><button className="button button-ghost member-decline" disabled={updatingMemberId === member.id} onClick={() => void updateMember(member.id, { status: 'revoked' })}>{updatingMemberId === member.id ? null : <X size={13} />} Decline</button></div> : <button className="button button-ghost member-remove" disabled={removingMemberId === member.id} onClick={() => void removeMember(member.id)}>{removingMemberId === member.id ? <><LoaderCircle className="spin" size={13} /> Removing</> : 'Remove'}</button>)}</>}{member.role === 'co_host' && canAssignCoHosts && <div className="cohost-permissions"><b>Co-host permissions</b><div>{permissionOptions.map(({ key, label }) => <label key={key}><input type="checkbox" checked={member.co_host_permissions?.[key] ?? false} onChange={(event) => void updateMember(member.id, { co_host_permissions: { ...defaultCoHostPermissions, ...member.co_host_permissions, [key]: event.target.checked } })} /><span>{label}</span></label>)}</div></div>}</div>)}</div> : members.length ? <div className="song-empty compact"><h2>No members match these filters.</h2><p>Try a different name, role, or status.</p><button className="button button-secondary" onClick={() => { setMemberQuery(''); setMemberStatusFilter('all') }}>Clear filters</button></div> : <div className="song-empty"><UsersRound size={22} /><h2>No members yet.</h2><p>Invite your team to request access to this room.</p></div>}<div className="members-note"><LockKeyhole size={15} /><span>Co-host capabilities are checked on the server and can be changed by the room host.</span></div></div><RoomMemberRemovalDialog memberName={memberToRemove ? memberToRemove.display_name || memberToRemove.full_name || 'this member' : null} roomName={roomName} busy={Boolean(removingMemberId)} onCancel={() => setMemberToRemove(null)} onConfirm={() => void confirmRemoveMember()} /></main>
+  return <main className="song-page"><RoomTopbar>{canManageMembers && <ButtonLink to={`/rooms/${id}/invite`} variant="secondary"><QrCode size={14} /> Invite people</ButtonLink>}</RoomTopbar><div className="song-content members-content"><Link className="song-back" to={`/rooms/${id}`}><ArrowLeft size={14} /> {roomName}</Link><p className="eyebrow"><span className="eyebrow-dot" /> TEAM ACCESS</p><h1>Room members</h1><p className="song-subtitle">Membership here is separate from organization membership.</p>{error && <RoomError message={error} />}{error && !members.length && <button type="button" className="button button-secondary" onClick={() => void load()}>Try loading again</button>}{members.length > 0 && <div className="members-tools"><label className="song-search"><Search size={15} /><input value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder="Search members or roles" aria-label="Search room members" /></label><label><span>Status</span><select value={memberStatusFilter} onChange={(event) => setMemberStatusFilter(event.target.value as typeof memberStatusFilter)}><option value="all">All members</option><option value="active">Active</option><option value="pending">Pending requests</option><option value="revoked">Declined</option></select></label><small>{visibleMembers.length} of {members.length}</small></div>}{visibleMembers.length ? <div className="members-table">{visibleMembers.map((member) => <div className="member-row member-row-expanded" key={member.id}><span className="member-avatar">{member.avatar_url ? <img src={member.avatar_url} alt={`${member.display_name || member.full_name || 'Room member'} profile`} /> : member.role === 'host' ? 'H' : member.role === 'co_host' ? 'C' : 'M'}</span><div className="member-identity"><b>{member.display_name || member.full_name || (member.role === 'host' ? 'Room host' : `Member ${member.user_id.slice(0, 8)}`)}</b><small>{member.instrument_role || `Account ${member.user_id.slice(0, 8)}`}</small></div><span className={`member-status status-${member.status}`}>{member.status}</span>{member.role === 'host' ? <span className="member-role">Host</span> : <>{canAssignCoHosts ? <select className="member-role-select" value={member.role} disabled={updatingMemberId === member.id} onChange={(event) => void updateMember(member.id, { role: event.target.value })} aria-label="Member role"><option value="member">Member</option><option value="co_host">Co-host</option></select> : <span className="member-role">{member.role === 'co_host' ? 'Co-host' : 'Member'}</span>}{canManageMembers && (member.status === 'pending' ? <div className="member-request-actions"><button className="button button-primary member-action" disabled={updatingMemberId === member.id} onClick={() => void updateMember(member.id, { status: 'active' })}>{updatingMemberId === member.id ? <LoaderCircle className="spin" size={13} /> : <Check size={13} />} Approve</button><button className="button button-ghost member-decline" disabled={updatingMemberId === member.id} onClick={() => void updateMember(member.id, { status: 'revoked' })}>{updatingMemberId === member.id ? null : <X size={13} />} Decline</button></div> : <button className="button button-ghost member-remove" disabled={removingMemberId === member.id} onClick={() => void removeMember(member.id)}>{removingMemberId === member.id ? <><LoaderCircle className="spin" size={13} /> Removing</> : 'Remove'}</button>)}</>}{member.role === 'co_host' && canAssignCoHosts && <div className="cohost-permissions"><b>Co-host permissions</b><div>{permissionOptions.map(({ key, label }) => <label key={key}><input type="checkbox" checked={member.co_host_permissions?.[key] ?? false} onChange={(event) => void updateMember(member.id, { co_host_permissions: { ...defaultCoHostPermissions, ...member.co_host_permissions, [key]: event.target.checked } })} /><span>{label}</span></label>)}</div></div>}</div>)}</div> : members.length ? <div className="song-empty compact"><h2>No members match these filters.</h2><p>Try a different name, role, or status.</p><button className="button button-secondary" onClick={() => { setMemberQuery(''); setMemberStatusFilter('all') }}>Clear filters</button></div> : <div className="song-empty"><UsersRound size={22} /><h2>No members yet.</h2><p>Invite your team to request access to this room.</p></div>}<div className="members-note"><LockKeyhole size={15} /><span>Co-host capabilities are checked on the server and can be changed by the room host.</span></div></div><RoomMemberRemovalDialog memberName={memberToRemove ? memberToRemove.display_name || memberToRemove.full_name || 'this member' : null} roomName={roomName} busy={Boolean(removingMemberId)} onCancel={() => setMemberToRemove(null)} onConfirm={() => void confirmRemoveMember()} /></main>
 }

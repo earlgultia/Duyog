@@ -470,3 +470,15 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 251 room invitation continuity: late responses from an old invitation no longer overwrite the currently opened invite, and declined-request retries now reconcile with the server’s active/pending status.
 
 - [x] Phase 252 pending invitation clarity: the join-request page now shows a waiting state instead of a perpetual spinner and provides a manual approval-status check alongside realtime updates.
+
+- [x] Phase 253 room member list resilience: thrown profile lookups no longer hide membership data, stale room loads are ignored, load errors can be retried in place, and already-handled approvals refresh cleanly.
+
+- [x] Phase 254 room list resilience: rooms and membership statuses load in parallel, stale responses are ignored, thrown requests clear loading, and organization-room join actions recover without a stuck button.
+
+- [x] Phase 255 archive browsing recovery: archived room loads now recover from thrown requests, clear loading reliably, and can be retried in place.
+
+- [x] Phase 256 organization loading resilience: organization lists and detail pages now recover from thrown requests, ignore stale responses, retain core member/song data when profile lookup fails, and provide retry actions.
+
+- [x] Phase 257 organization member management resilience: member loads ignore stale refreshes, preserve membership rows when profile lookup fails, and provide retryable load errors; add, role change, remove, and leave actions now recover from thrown requests and clear pending states reliably.
+
+- [x] Phase 258 reusable playlist template resilience: template list refresh, apply, duplicate, and save now catch network exceptions, show retryable errors, and always clear busy states; failed template loads leave the room’s current draft intact.

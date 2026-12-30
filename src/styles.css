@@ -616,6 +616,22 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .chordpro-preview .chordpro-chord{box-sizing:border-box;display:inline-flex;flex:0 0 auto;width:max-content;max-width:max-content;align-self:flex-start;padding:.04em .24em;white-space:nowrap}
 .song-transpose-message{flex-basis:100%;color:#c6e6a4;font-size:9px;line-height:1.45}
 
+/* Projector canvas adapts to screen dimensions and keeps long lyric sections usable. */
+.projector-page{box-sizing:border-box;display:flex;min-height:100vh;min-height:100svh;flex-direction:column;padding:clamp(12px,2vh,28px) clamp(14px,3.5vw,64px)}
+.projector-toolbar{flex:0 0 auto;min-width:0;flex-wrap:wrap;row-gap:8px}
+.projector-content{display:grid;grid-template-rows:minmax(0,1fr) auto;flex:1 0 auto;align-items:stretch;gap:clamp(8px,2vh,24px);width:min(100%,1800px);min-height:0;margin:0 auto}
+.projector-content>.current-slide{box-sizing:border-box;width:100%;min-width:0;min-height:0;max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overflow:auto;overscroll-behavior:contain;padding:clamp(16px,3.5vh,64px) clamp(18px,4vw,72px);scrollbar-color:#ffffff32 transparent;scrollbar-width:thin}
+.projector-content .current-slide h1{font-size:clamp(30px,min(5.5vw,7.5vh),90px);line-height:1.12;overflow-wrap:anywhere}
+.projector-content .current-slide .chordpro-preview{font-size:clamp(18px,min(3.4vw,5.2vh),56px);line-height:1.7}
+.projector-content .current-slide .chordpro-line{min-height:1.9em}
+.projector-content footer{min-width:0;gap:12px;flex-wrap:wrap;align-items:center}
+.projector-content footer>span{min-width:0;overflow-wrap:anywhere}
+.projector-service-context{max-width:55%;text-align:center}
+@media(max-width:650px){.projector-page{min-height:100vh;min-height:100svh;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}.projector-content{min-height:0;gap:10px}.projector-content>.current-slide{max-height:calc(100vh - 175px);max-height:calc(100dvh - 175px);padding:clamp(14px,3vh,24px) clamp(12px,3.2vw,22px)}.projector-content .current-slide h1{margin:clamp(14px,3vh,24px) 0 8px;font-size:clamp(27px,min(7.5vw,5.7vh),48px)}.projector-content .current-slide .chordpro-preview{font-size:clamp(16px,min(4.6vw,3.6vh),26px);line-height:1.7}.projector-content .current-slide .chordpro-line{min-height:1.85em}.projector-content footer{justify-content:center;text-align:center}.projector-content footer>span{flex:1 1 auto}.projector-service-context{max-width:100%}}
+@media(max-height:520px){.projector-page{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:max(8px,env(safe-area-inset-bottom))}.projector-toolbar{min-height:30px;gap:6px}.projector-content{gap:6px}.projector-content>.current-slide{max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px);padding:12px clamp(16px,3vw,40px)}.projector-content .current-slide h1{margin:12px 0 6px;font-size:clamp(25px,min(4.5vw,6vh),52px)}.projector-content .slide-rule{margin:12px 0}.projector-content .current-slide .chordpro-preview{font-size:clamp(15px,min(2.8vw,4.2vh),32px);line-height:1.55}.projector-content .current-slide .chordpro-line{min-height:1.6em}.projector-content footer{font-size:8px}}
+.projector-page:fullscreen{height:100%;min-height:100%;box-sizing:border-box}
+.projector-page:fullscreen .projector-content{min-height:0}
+
 .room-detail-dropdown{margin:10px 0;border:1px solid #ffffff14;border-radius:7px;background:#151712;overflow:hidden}
 .room-detail-dropdown>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px;padding:12px 15px;color:#e0e2d9;cursor:pointer;list-style:none}
 .room-detail-dropdown>summary::-webkit-details-marker{display:none}

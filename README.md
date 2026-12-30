@@ -367,3 +367,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 200 saved per-user song transpositions: members can save a preferred key for each song without changing the shared chart, and adding that song to a room playlist applies the saved key to its snapshot automatically. Migration `202612270049_user_song_transpositions.sql` creates the private preference table and RLS policies.
 
 - [x] Phase 201 lyrics-only projector: projector audience view hides chord symbols, while the host session and normal member displays retain their chord visibility settings.
+
+- [x] Phase 202 projector responsive canvas: projector slides use viewport-aware typography and spacing across wide, short, landscape, portrait, and fullscreen screens, with long lyric slides contained in a scrollable stage.

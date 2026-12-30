@@ -404,3 +404,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 218 Supabase migration guide: supabase/README.md gives the ordered SQL Editor steps for migrations 049 and 050 and avoids re-running the non-idempotent table creation.
 
 - [x] Phase 219 account recovery resilience: password-reset email and password-update requests now recover from network exceptions, show a retryable error, and always clear their loading state.
+
+- [x] Phase 220 landing page product guidance: a host/musician/projector comparison and practical FAQs explain key preferences, projection behavior, installation steps, room sharing, and internet requirements.

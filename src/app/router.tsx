@@ -96,13 +96,24 @@ function HomePage() {
           <article><span className="landing-feature-icon"><Smartphone size={18} /></span><div><h3>Ready for mobile</h3><p>Use Praisely in a mobile browser or install it as a PWA on supported phones and devices.</p></div></article>
         </div>
       </section>
+      <section className="landing-views" aria-labelledby="landing-views-title">
+        <div className="landing-section-heading"><p className="eyebrow"><span className="eyebrow-dot" /> ONE SET, THREE VIEWS</p><h2 id="landing-views-title">Everyone sees what<br />they <em>need to lead.</em></h2><p>Keep the musician display useful and the audience view simple while the host guides the service.</p></div>
+        <div className="landing-view-grid">
+          <article><span className="landing-view-icon"><Radio size={18} /></span><span className="landing-view-label">HOST</span><h3>Lead the moment</h3><p>Move between songs and sections, pause or resume, and keep the set list in view.</p></article>
+          <article><span className="landing-view-icon"><Guitar size={18} /></span><span className="landing-view-label">MUSICIAN</span><h3>Follow your way</h3><p>See the live section with chords, then adjust key, text size, theme, and scrolling for your device.</p></article>
+          <article><span className="landing-view-icon"><MonitorPlay size={18} /></span><span className="landing-view-label">PROJECTOR</span><h3>Keep lyrics clear</h3><p>Open a separate audience view with lyrics and slide progress, without chord symbols.</p></article>
+        </div>
+      </section>
       <section className="landing-faq">
         <div className="landing-section-heading"><p className="eyebrow"><span className="eyebrow-dot" /> GOOD TO KNOW</p><h2>A few helpful<br /><em>answers.</em></h2></div>
         <div className="landing-faq-list">
           <article><h3>Who is Praisely for?</h3><p>Worship leaders, musicians, and teams who want one shared place to prepare songs and follow a live service.</p></article>
-          <article><h3>Can each musician personalize their display?</h3><p>Yes. Members can set their own chord visibility, transpose amount, text size, theme, and scrolling preferences.</p></article>
-          <article><h3>Can I use Praisely on a phone?</h3><p>Yes. The workspace and live musician view are designed for mobile screens, and the landing page includes install guidance for supported devices.</p></article>
-          <article><h3>How do teams get started?</h3><p>Create an account, add songs to the library, make a room, and invite your team when the first set is ready.</p></article>
+          <article><h3>Can I choose another key?</h3><p>Yes. Transpose a song for a room set and save a personal preferred key for future sets. The shared songbook chart stays unchanged.</p></article>
+          <article><h3>What does the projector show?</h3><p>The projector view displays lyrics and slide progress without chord symbols. Musicians can keep chords on their own screens.</p></article>
+          <article><h3>How do I install it?</h3><p>On Android, use Chrome’s Install app option. On iPhone or iPad, open Praisely in Safari, tap Share, then Add to Home Screen. In Messenger, open the page in Safari or Chrome first.</p></article>
+          <article><h3>How does team sharing work?</h3><p>Invite people to a worship room or collaborate through an organization. Room and organization access controls determine which shared songs and sets members can open.</p></article>
+          <article><h3>Does Praisely work without internet?</h3><p>Cloud saves and live room updates need an internet connection. Song and playlist editor drafts can recover locally on the same device.</p></article>
+          <article><h3>How do teams get started?</h3><p>Create an account, add songs with their sections, prepare a room playlist, then invite the team and start a live session.</p></article>
         </div>
       </section>
       <section className="landing-cta"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR NEXT SERVICE STARTS HERE</span><h2>Make the next set<br />easier to lead.</h2><p>Bring the songs, the team, and the moment into step.</p><ButtonLink to="/register" size="lg">Create your workspace <ArrowRight size={16} /></ButtonLink></section>

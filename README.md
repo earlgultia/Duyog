@@ -369,3 +369,38 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 201 lyrics-only projector: projector audience view hides chord symbols, while the host session and normal member displays retain their chord visibility settings.
 
 - [x] Phase 202 projector responsive canvas: projector slides use viewport-aware typography and spacing across wide, short, landscape, portrait, and fullscreen screens, with long lyric slides contained in a scrollable stage.
+
+- [x] Phase 203 room key confirmation: the room playlist library displays each song's saved personal target key before adding it, so hosts can verify the key that will be applied to the room snapshot.
+
+- [x] Phase 204 set-key visibility: room playlist previews show the prepared key even when an artist is listed, and live member displays call the room snapshot key the set key so saved transpositions are labeled accurately.
+
+- [x] Phase 205 playlist key context: each prepared playlist item displays its source chart key and the current set key beside the key selector, so hosts can confirm how far the arrangement has moved.
+
+
+- [x] Phase 206 saved-key library visibility: each song row shows its saved personal target key beside its original chart key, and transposition preference changes refresh the library in real time. Apply migration 202612270050_broadcast_song_transposition_updates.sql after migration 049 to enable cross-tab/device broadcasts.
+
+- [x] Phase 207 save key from playlist: a playlist item can save its selected set key as the user's preference for future sets; returning an item to its source key clears that saved preference.
+
+- [x] Phase 208 compact phone controls: playlist key and save controls wrap into two tidy rows on narrow phones, preserving reachable touch targets without squeezing song names off-screen.
+
+- [x] Phase 209 live room key preferences: an open playlist refreshes saved personal keys from Supabase broadcasts without reloading or overwriting its unsaved set draft.
+
+- [x] Phase 210 host next-slide key preview: the host's upcoming slide card shows the prepared set key without repeating artist details; member and projector lyrics layouts keep their existing key presentation.
+
+- [x] Phase 211 live set-list keys: the host's full session queue labels the prepared key for each song, keeping all upcoming song keys visible while advancing through the set.
+
+- [x] Phase 212 missing-key guidance: room and playlist previews identify songs without an original key and explain that setting one is required for transposition; sessions remain usable for songs that do not need transposition.
+
+- [x] Phase 213 playlist key repair loop: hosts can open a missing-key song directly from the set editor, preserve their local playlist draft, and return to a refreshed snapshot with its current sections and key.
+
+- [x] Phase 214 live missing-key alerts: host current/next slide cards and the full set list show an amber key-not-set marker when a prepared song has no original key, without exposing key details on the audience projector.
+
+- [x] Phase 215 permission-aware key repair: missing-key playlist rows offer direct song editing only to the song owner or authorized organization editors; other playlist managers are directed to ask the song owner.
+
+- [x] Phase 216 saved-key filtering: Song Library key options include personal saved target keys, and selecting one finds songs whose original chart key or saved preference matches it.
+
+- [x] Phase 217 live song-detail preferences: an open song detail refreshes saved key preferences across tabs/devices while keeping a locally previewed unsaved key selection intact.
+
+- [x] Phase 218 Supabase migration guide: supabase/README.md gives the ordered SQL Editor steps for migrations 049 and 050 and avoids re-running the non-idempotent table creation.
+
+- [x] Phase 219 account recovery resilience: password-reset email and password-update requests now recover from network exceptions, show a retryable error, and always clear their loading state.

@@ -259,10 +259,15 @@ export function ForgotPasswordPage() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Enter a valid email address.'); return }
     if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
     setPending(true)
-    const { error: authError } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: `${window.location.origin}/reset-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` })
-    setPending(false)
-    if (authError) setError(authError.message)
-    else setMessage('If an account exists for this email, a password reset link is on its way.')
+    try {
+      const { error: authError } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: `${window.location.origin}/reset-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` })
+      if (authError) setError(authError.message)
+      else setMessage('If an account exists for this email, a password reset link is on its way.')
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not send the reset link. Check your connection and try again.')
+    } finally {
+      setPending(false)
+    }
   }
   return <AuthFrame><Link className="auth-back" to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}><ArrowLeft size={15} /> Sign in</Link><AuthHeading eyebrow="ACCOUNT RECOVERY" title="Let’s get you back in.">Enter your account email and we’ll send a password reset link.</AuthHeading><form className="auth-form" onSubmit={submit} noValidate><Field label="Email address"><input autoComplete="email" inputMode="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></Field>{error && <AuthNotice kind="error">{error}</AuthNotice>}{message && <AuthNotice kind="success">{message}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending}>{pending && <LoaderCircle className="spin" size={16} />} Send reset link <ArrowUpRight size={16} /></button></form></AuthFrame>
 }
@@ -283,10 +288,15 @@ export function ResetPasswordPage() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check your password and try again.'); return }
     if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
     setPending(true)
-    const { error: authError } = await supabase.auth.updateUser({ password: parsed.data.password })
-    setPending(false)
-    if (authError) setError(authError.message)
-    else { setMessage('Your password has been updated.'); window.setTimeout(() => navigate(next, { replace: true }), 900) }
+    try {
+      const { error: authError } = await supabase.auth.updateUser({ password: parsed.data.password })
+      if (authError) setError(authError.message)
+      else { setMessage('Your password has been updated.'); window.setTimeout(() => navigate(next, { replace: true }), 900) }
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Could not update your password. Check your connection and try again.')
+    } finally {
+      setPending(false)
+    }
   }
   return <AuthFrame><Link className="auth-back" to="/login"><ArrowLeft size={15} /> Sign in</Link><AuthHeading eyebrow="PASSWORD RESET" title="Choose a new password.">{loading ? 'Checking your reset link…' : user ? 'Use at least 8 characters for your new password.' : 'Open the latest reset link from your inbox to continue.'}</AuthHeading>{user ? <form className="auth-form" onSubmit={submit} noValidate><Field label="New password"><PasswordInput autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></Field><Field label="Confirm new password"><PasswordInput autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it again" /></Field>{error && <AuthNotice kind="error">{error}</AuthNotice>}{message && <AuthNotice kind="success">{message}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending}>{pending && <LoaderCircle className="spin" size={16} />} Update password <ArrowUpRight size={16} /></button></form> : !loading ? <AuthNotice kind="error">This password reset session is missing or expired. Request a new link to continue.</AuthNotice> : null}</AuthFrame>
 }

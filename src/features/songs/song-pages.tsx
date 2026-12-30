@@ -41,8 +41,9 @@ function SongError({ message, retry }: { message: string; retry?: () => void }) 
   return <div className="song-error" role="alert"><span>{message}</span>{retry && <button onClick={retry}>Try again</button>}</div>
 }
 
-function SongLibraryRow({ song, index, favorite, deleted, restoring, onRestore }: { song: SongSummary; index: number; favorite: boolean; deleted: boolean; restoring: boolean; onRestore: (song: SongSummary) => void }) {
-  const contents = <><span className="song-index">{String(index + 1).padStart(2, '0')}</span><span className="song-row-main"><b>{song.title}</b><small>{song.artist || 'Artist not listed'}</small></span><span className="song-row-details"><span>{song.original_key || 'Key not set'}</span>{song.bpm && <span>{song.bpm} BPM</span>}{song.genre && <span>{song.genre}</span>}</span>{!deleted && <span className="song-row-favorite-slot">{favorite && <Star className="song-favorite-mark" size={13} fill="currentColor" />}</span>}</>
+function SongLibraryRow({ song, index, favorite, deleted, restoring, savedKey, onRestore }: { song: SongSummary; index: number; favorite: boolean; deleted: boolean; restoring: boolean; savedKey?: string; onRestore: (song: SongSummary) => void }) {
+  const hasSavedKey = Boolean(savedKey && savedKey !== song.original_key)
+  const contents = <><span className="song-index">{String(index + 1).padStart(2, '0')}</span><span className="song-row-main"><b>{song.title}</b><small>{song.artist || 'Artist not listed'}</small></span><span className="song-row-details"><span title={hasSavedKey ? `Original ${song.original_key || 'key not set'}; saved key ${savedKey}` : song.original_key || 'Key not set'}>{hasSavedKey ? `${song.original_key ?? '?'} / ${savedKey}` : song.original_key || 'Key not set'}</span>{song.bpm && <span>{song.bpm} BPM</span>}{song.genre && <span>{song.genre}</span>}</span>{!deleted && <span className="song-row-favorite-slot">{favorite && <Star className="song-favorite-mark" size={13} fill="currentColor" />}</span>}</>
   return deleted
     ? <article className="song-row song-deleted-row" key={song.id}>{contents}<button className="button button-secondary song-restore-action" disabled={restoring} onClick={() => onRestore(song)}>{restoring ? <LoaderCircle className="spin" size={14} /> : null} Restore</button></article>
     : <Link className="song-row" to={`/songs/${song.id}`} key={song.id}>{contents}<ArrowUpRight className="song-row-arrow" size={17} /></Link>
@@ -52,6 +53,7 @@ export function SongLibraryPage() {
   const [searchParams] = useSearchParams()
   const { user } = useAuth()
   const [songs, setSongs] = useState<SongSummary[]>([])
+  const [savedTransposeKeys, setSavedTransposeKeys] = useState<Record<string, string>>({})
   const [showDeleted, setShowDeleted] = useState(false)
   const [restoringId, setRestoringId] = useState('')
   const [query, setQuery] = useState('')
@@ -66,10 +68,12 @@ export function SongLibraryPage() {
   const load = useCallback(async (showLoading = true) => {
     if (!supabase || !user) { setError('Connect Supabase and sign in to load your song library.'); setLoading(false); return }
     if (showLoading) { setLoading(true); setError('') }
-    const [{ data, error: fetchError }, { data: favoriteData, error: favoriteError }] = await Promise.all([
+    const [{ data, error: fetchError }, { data: favoriteData, error: favoriteError }, { data: transposeData }] = await Promise.all([
       supabase.from('songs').select('id,owner_id,organization_id,title,artist,original_key,bpm,genre,updated_at,deleted_at').order('updated_at', { ascending: false }),
       supabase.from('song_favorites').select('song_id'),
+      supabase.from('song_transpositions').select('song_id,target_key').eq('user_id', user.id),
     ])
+    setSavedTransposeKeys(Object.fromEntries((transposeData ?? []).map((preference) => [preference.song_id, preference.target_key])))
     if (fetchError || favoriteError) setError(fetchError?.message ?? favoriteError?.message ?? 'Could not load songs.')
     else { setSongs(data ?? []); setFavoriteIds((favoriteData ?? []).map((favorite) => favorite.song_id)) }
     setLoading(false)
@@ -83,6 +87,7 @@ export function SongLibraryPage() {
     const channel = client.channel(`song-library:${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'songs' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
@@ -94,10 +99,10 @@ export function SongLibraryPage() {
   const activeSongs = songs.filter((song) => !song.deleted_at)
   const deletedSongs = songs.filter((song) => Boolean(song.deleted_at))
   const genres = useMemo(() => [...new Set(activeSongs.map((song) => song.genre).filter((genre): genre is string => Boolean(genre)))].sort(), [activeSongs])
-  const keys = useMemo(() => [...new Set(activeSongs.map((song) => song.original_key).filter((key): key is string => Boolean(key)))].sort(), [activeSongs])
+  const keys = useMemo(() => [...new Set([...activeSongs.map((song) => song.original_key), ...Object.values(savedTransposeKeys)].filter((key): key is string => Boolean(key)))].sort(), [activeSongs, savedTransposeKeys])
   const visibleSongs = songs.filter((song) => {
     const normalized = query.trim().toLowerCase()
-    return Boolean(song.deleted_at) === showDeleted && (!normalized || `${song.title} ${song.artist ?? ''}`.toLowerCase().includes(normalized)) && (libraryScope === 'all' || (libraryScope === 'personal' ? !song.organization_id : Boolean(song.organization_id))) && (showDeleted || !keyFilter || song.original_key === keyFilter) && (showDeleted || !genreFilter || song.genre === genreFilter) && (showDeleted || !favoritesOnly || favoriteIds.includes(song.id))
+    return Boolean(song.deleted_at) === showDeleted && (!normalized || `${song.title} ${song.artist ?? ''}`.toLowerCase().includes(normalized)) && (libraryScope === 'all' || (libraryScope === 'personal' ? !song.organization_id : Boolean(song.organization_id))) && (showDeleted || !keyFilter || song.original_key === keyFilter || savedTransposeKeys[song.id] === keyFilter) && (showDeleted || !genreFilter || song.genre === genreFilter) && (showDeleted || !favoritesOnly || favoriteIds.includes(song.id))
   }).sort((first, second) => {
     if (sortBy === 'title') return first.title.localeCompare(second.title, undefined, { sensitivity: 'base' })
     if (sortBy === 'artist') return (first.artist || '\uffff').localeCompare(second.artist || '\uffff', undefined, { sensitivity: 'base' })
@@ -118,7 +123,7 @@ export function SongLibraryPage() {
     <div className="song-toolbar"><label className="song-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title or artist" aria-label="Search songs" /></label><label className="filter-select"><span>Key</span><select value={keyFilter} onChange={(event) => setKeyFilter(event.target.value)}><option value="">All keys</option>{keys.map((key) => <option key={key}>{key}</option>)}</select><ChevronDown size={14} /></label><label className="filter-select"><span>Genre</span><select value={genreFilter} onChange={(event) => setGenreFilter(event.target.value)}><option value="">All genres</option>{genres.map((genre) => <option key={genre}>{genre}</option>)}</select><ChevronDown size={14} /></label><button type="button" className={`favorites-filter ${favoritesOnly ? 'active' : ''}`} onClick={() => setFavoritesOnly(!favoritesOnly)}><Star size={13} fill={favoritesOnly ? 'currentColor' : 'none'} /> Favorites</button><span className="song-count">{loading ? 'Loading…' : `${visibleSongs.length} ${visibleSongs.length === 1 ? 'song' : 'songs'}`}</span></div>
     <div className="song-library-sort-row"><label className="song-sort-control"><span>Library</span><select value={libraryScope} onChange={(event) => setLibraryScope(event.target.value as 'all' | 'personal' | 'organization')}><option value="all">All songs</option><option value="personal">Personal songs</option><option value="organization">Organization songs</option></select><ChevronDown size={13} /></label><label className="song-sort-control"><span>Sort by</span><select value={sortBy} onChange={(event) => setSortBy(event.target.value as 'updated' | 'title' | 'artist')}><option value="updated">Recently updated</option><option value="title">Title A–Z</option><option value="artist">Artist A–Z</option></select><ChevronDown size={13} /></label></div>
     {error && <SongError message={error} retry={() => void load()} />}
-    {loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading your library…</div> : visibleSongs.length ? <div className="song-list">{visibleSongs.map((song, index) => <SongLibraryRow song={song} index={index} favorite={favoriteIds.includes(song.id)} deleted={showDeleted} restoring={restoringId === song.id} onRestore={restoreSong} key={song.id} />)}</div> : <div className="song-empty"><span className="empty-icon"><Music2 size={21} /></span><h2>{showDeleted ? 'No recently deleted songs.' : activeSongs.length ? 'No songs match those filters.' : 'Your songbook starts here.'}</h2><p>{showDeleted ? 'Songs you remove stay here so you can restore them later.' : activeSongs.length ? 'Try a different title, key, or genre.' : 'Add a song with its sections and ChordPro lyrics.'}</p>{showDeleted ? null : activeSongs.length ? <button className="button button-secondary" onClick={() => { setQuery(''); setKeyFilter(''); setGenreFilter(''); setFavoritesOnly(false); setLibraryScope('all'); setSortBy('updated') }}>Clear filters</button> : <ButtonLink to="/songs/create"><Plus size={15} /> Create your first song</ButtonLink>}</div>}</div></main>
+     {loading ? <div className="song-loading"><LoaderCircle className="spin" size={19} /> Loading your library…</div> : visibleSongs.length ? <div className="song-list">{visibleSongs.map((song, index) => <SongLibraryRow song={song} index={index} favorite={favoriteIds.includes(song.id)} deleted={showDeleted} restoring={restoringId === song.id} savedKey={savedTransposeKeys[song.id]} onRestore={restoreSong} key={song.id} />)}</div> : <div className="song-empty"><span className="empty-icon"><Music2 size={21} /></span><h2>{showDeleted ? 'No recently deleted songs.' : activeSongs.length ? 'No songs match those filters.' : 'Your songbook starts here.'}</h2><p>{showDeleted ? 'Songs you remove stay here so you can restore them later.' : activeSongs.length ? 'Try a different title, key, or genre.' : 'Add a song with its sections and ChordPro lyrics.'}</p>{showDeleted ? null : activeSongs.length ? <button className="button button-secondary" onClick={() => { setQuery(''); setKeyFilter(''); setGenreFilter(''); setFavoritesOnly(false); setLibraryScope('all'); setSortBy('updated') }}>Clear filters</button> : <ButtonLink to="/songs/create"><Plus size={15} /> Create your first song</ButtonLink>}</div>}</div></main>
 }
 
 export function SongEditorPage() {
@@ -127,8 +132,8 @@ export function SongEditorPage() {
   const navigate = useNavigate()
   const { user, loading: authLoading } = useAuth()
   const requestedReturnRoomId = searchParams.get('returnRoomId')
-  const returnRoomId = !id && requestedReturnRoomId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedReturnRoomId) ? requestedReturnRoomId : null
-  const editorCancelPath = id ? `/songs/${id}` : returnRoomId ? `/rooms/${returnRoomId}/playlist` : '/songs'
+  const returnRoomId = requestedReturnRoomId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedReturnRoomId) ? requestedReturnRoomId : null
+  const editorCancelPath = returnRoomId ? `/rooms/${returnRoomId}/playlist` : id ? `/songs/${id}` : '/songs'
   const [organizationId, setOrganizationId] = useState(searchParams.get('organizationId'))
   const [values, setValues] = useState({ title: '', artist: '', composer: '', originalKey: '', bpm: '', timeSignature: '', genre: '', description: '', copyrightInfo: '' })
   const [sections, setSections] = useState<SectionDraft[]>([{ name: 'Verse 1', chordpro: '' }])
@@ -262,7 +267,7 @@ export function SongEditorPage() {
     setSaving(false)
     if (saveError) { setError(saveError.message); return }
     if (draftKey) { try { window.localStorage.removeItem(draftKey) } catch { /* The database save already succeeded. */ } }
-    navigate(returnRoomId ? `/rooms/${returnRoomId}/playlist?newSong=${encodeURIComponent(String(data))}` : `/songs/${data}`, { replace: true })
+    navigate(returnRoomId ? `/rooms/${returnRoomId}/playlist?${id ? 'refreshSong' : 'newSong'}=${encodeURIComponent(String(data))}` : `/songs/${data}`, { replace: true })
   }
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
@@ -314,6 +319,8 @@ export function SongDetailPage() {
   const [favoritePending, setFavoritePending] = useState(false)
   const { user } = useAuth()
   const loadedTransposeSongId = useRef('')
+  const savedTransposeKeyRef = useRef('')
+  const transposeKeyRef = useRef('')
   const load = useCallback(async (showLoading = true) => {
     if (!supabase) { setError('Connect Supabase to open this song.'); setLoading(false); return }
     if (showLoading) { setLoading(true); setError('') }
@@ -326,11 +333,22 @@ export function SongDetailPage() {
     if (songError || sectionError || favoriteError || !data) setError(songError?.message ?? sectionError?.message ?? favoriteError?.message ?? 'Song could not be found.')
     else {
       setSong(data); setSections(sectionData ?? []); setIsFavorite(Boolean(favorite))
+      const preferredKey = transposePreference?.target_key ? normalizeSongKey(transposePreference.target_key) : ''
+      const baseKey = data.original_key ? normalizeSongKey(data.original_key) : ''
       if (loadedTransposeSongId.current !== data.id) {
         loadedTransposeSongId.current = data.id
-        const preferredKey = transposePreference?.target_key ? normalizeSongKey(transposePreference.target_key) : ''
+        savedTransposeKeyRef.current = preferredKey
+        transposeKeyRef.current = preferredKey || baseKey
         setSavedTransposeKey(preferredKey)
-        setTransposeKey(preferredKey || (data.original_key ? normalizeSongKey(data.original_key) : ''))
+        setTransposeKey(preferredKey || baseKey)
+      } else if (savedTransposeKeyRef.current !== preferredKey) {
+        const wasFollowingSavedKey = transposeKeyRef.current === (savedTransposeKeyRef.current || baseKey)
+        savedTransposeKeyRef.current = preferredKey
+        setSavedTransposeKey(preferredKey)
+        if (wasFollowingSavedKey) {
+          transposeKeyRef.current = preferredKey || baseKey
+          setTransposeKey(preferredKey || baseKey)
+        }
       }
       setTransposeMessage(transposeError ? 'Saved key preference is unavailable. Apply migration 202612270049_user_song_transpositions.sql in Supabase to save this choice.' : '')
       const { data: membership } = data.organization_id && user ? await supabase.from('organization_members').select('role').eq('organization_id', data.organization_id).eq('user_id', user.id).maybeSingle() : { data: null }
@@ -348,13 +366,15 @@ export function SongDetailPage() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter: `id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'song_sections', filter: `song_id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites', filter: `song_id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `song_id=eq.${id}` }, refresh)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
       })
     const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
     return () => { window.clearInterval(timer); void client.removeChannel(channel) }
-  }, [id, load])
+  }, [id, load, user?.id])
+  useEffect(() => { transposeKeyRef.current = transposeKey }, [transposeKey])
 
   async function deleteSong() {
     if (!supabase || !song || !isOwner || deleting) return
@@ -394,7 +414,9 @@ export function SongDetailPage() {
         : await supabase.from('song_transpositions').upsert({ user_id: user.id, song_id: song.id, target_key: selectedKey, updated_at: new Date().toISOString() }, { onConflict: 'user_id,song_id' })
       if (result.error) setTransposeMessage(result.error.message)
       else {
-        setSavedTransposeKey(selectedKey === baseKey ? '' : selectedKey)
+        const nextSavedKey = selectedKey === baseKey ? '' : selectedKey
+        savedTransposeKeyRef.current = nextSavedKey
+        setSavedTransposeKey(nextSavedKey)
         setTransposeMessage(selectedKey === baseKey ? 'Original key preference restored.' : `Transpose to ${selectedKey} saved for your account.`)
       }
     } catch (saveError) {

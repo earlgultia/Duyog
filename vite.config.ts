@@ -7,11 +7,11 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig({
   plugins: [react(), tailwindcss(), VitePWA({
     registerType: 'prompt',
-    includeAssets: ['praisely-app-icon-v5-192.png', 'praisely-app-icon-v5-512.png', 'praisely-apple-touch-icon-v5.png'],
+    includeAssets: ['praisely-app-icon-v5-192.png', 'praisely-app-icon-v5-512.png', 'praisely-app-icon-maskable-512.png', 'praisely-apple-touch-icon-v5.png'],
     manifest: {
       name: 'Praisely',
-      short_name: 'PRAISELY',
-      description: 'Songs, chords, and live worship presentations for your team.',
+      short_name: 'Praisely',
+      description: 'Prepare worship songs, organize team rooms, and follow live presentations together.',
       theme_color: '#10120f',
       background_color: '#10120f',
       display: 'standalone',
@@ -21,10 +21,16 @@ export default defineConfig({
       related_applications: [
         { platform: 'webapp', url: '/manifest.webmanifest', id: 'https://praiselyweb.vercel.app/login' },
       ],
+      categories: ['music', 'productivity'],
+      shortcuts: [
+        { name: 'Song Library', short_name: 'Songs', url: '/songs', icons: [{ src: '/praisely-app-icon-v5-192.png', sizes: '192x192', type: 'image/png' }] },
+        { name: 'Worship Rooms', short_name: 'Rooms', url: '/rooms', icons: [{ src: '/praisely-app-icon-v5-192.png', sizes: '192x192', type: 'image/png' }] },
+        { name: 'Live Sessions', short_name: 'Sessions', url: '/sessions', icons: [{ src: '/praisely-app-icon-v5-192.png', sizes: '192x192', type: 'image/png' }] },
+      ],
       icons: [
         { src: '/praisely-app-icon-v5-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
         { src: '/praisely-app-icon-v5-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: '/praisely-app-icon-v5-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: '/praisely-app-icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
     workbox: {

@@ -68,8 +68,8 @@ export function LoginPage() {
   const [confirmationError, setConfirmationError] = useState('')
 
   useEffect(() => {
-    if (!authLoading && user) navigate(next, { replace: true })
-  }, [authLoading, navigate, next, user])
+    if (!pending && !authLoading && user) navigate(next, { replace: true })
+  }, [authLoading, navigate, next, pending, user])
 
   useEffect(() => {
     const providerError = searchParams.get('error_description') || searchParams.get('error')
@@ -83,18 +83,25 @@ export function LoginPage() {
     if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
     const portalStartedAt = Date.now()
     const portalMinimumDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1550
+    let signedIn = false
     setPending(true)
-    const { error: authError } = await supabase.auth.signInWithPassword(parsed.data)
-    const portalTimeRemaining = portalMinimumDuration - (Date.now() - portalStartedAt)
-    if (portalTimeRemaining > 0) await new Promise((resolve) => window.setTimeout(resolve, portalTimeRemaining))
-    setPending(false)
-    if (authError) {
-      const emailNotConfirmed = authError.code === 'email_not_confirmed' || authError.message.toLowerCase().includes('email not confirmed')
-      setNeedsConfirmation(emailNotConfirmed)
-      setError(emailNotConfirmed ? 'Confirm your email before signing in. You can request a fresh link below.' : authError.message)
-      return
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword(parsed.data)
+      if (authError) {
+        const emailNotConfirmed = authError.code === 'email_not_confirmed' || authError.message.toLowerCase().includes('email not confirmed')
+        setNeedsConfirmation(emailNotConfirmed)
+        setError(emailNotConfirmed ? 'Confirm your email before signing in. You can request a fresh link below.' : authError.message)
+        return
+      }
+      signedIn = true
+    } catch (loginError) {
+      setError(loginError instanceof Error ? loginError.message : 'Could not sign in. Check your connection and try again.')
+    } finally {
+      const portalTimeRemaining = portalMinimumDuration - (Date.now() - portalStartedAt)
+      if (portalTimeRemaining > 0) await new Promise((resolve) => window.setTimeout(resolve, portalTimeRemaining))
+      setPending(false)
     }
-    navigate(next, { replace: true })
+    if (signedIn) navigate(next, { replace: true })
   }
 
   async function resendConfirmation() {
@@ -102,14 +109,19 @@ export function LoginPage() {
     if (!parsed.success) { setConfirmationError('Enter the email address used to create your account.'); return }
     if (!supabase || resendingConfirmation) return
     setResendingConfirmation(true); setConfirmationMessage(''); setConfirmationError('')
-    const { error: resendError } = await supabase.auth.resend({
-      type: 'signup',
-      email: parsed.data,
-      options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
-    })
-    setResendingConfirmation(false)
-    if (resendError) setConfirmationError(resendError.message)
-    else setConfirmationMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: parsed.data,
+        options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
+      })
+      if (resendError) setConfirmationError(resendError.message)
+      else setConfirmationMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
+    } catch (resendError) {
+      setConfirmationError(resendError instanceof Error ? resendError.message : 'Could not resend the confirmation email. Check your connection and try again.')
+    } finally {
+      setResendingConfirmation(false)
+    }
   }
 
   async function continueWithGoogle() {
@@ -118,11 +130,16 @@ export function LoginPage() {
     setGooglePending(true)
     const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname)
     const redirectOrigin = localHost ? window.location.origin : 'https://praiselyweb.vercel.app'
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${redirectOrigin}/login?next=${encodeURIComponent(next)}` },
-    })
-    if (oauthError) { setGooglePending(false); setError(oauthError.message) }
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${redirectOrigin}/login?next=${encodeURIComponent(next)}` },
+      })
+      if (oauthError) { setGooglePending(false); setError(oauthError.message) }
+    } catch (oauthError) {
+      setGooglePending(false)
+      setError(oauthError instanceof Error ? oauthError.message : 'Could not start Google sign-in. Check your connection and try again.')
+    }
   }
 
   return (
@@ -217,28 +234,38 @@ export function RegisterPage() {
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check your details and try again.'); return }
     if (!supabase) { setError('Add your Supabase URL and anon key to .env, then restart the app.'); return }
     setPending(true)
-    const { data, error: authError } = await supabase.auth.signUp({
-      email: parsed.data.email,
-      password: parsed.data.password,
-      options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`, data: { full_name: parsed.data.fullName, display_name: parsed.data.displayName, instrument_role: parsed.data.instrumentRole } },
-    })
-    setPending(false)
-    if (authError) { setError(authError.message); return }
-    if (data.session) navigate(next, { replace: true })
-    else setNeedsEmail(true)
+    try {
+      const { data, error: authError } = await supabase.auth.signUp({
+        email: parsed.data.email,
+        password: parsed.data.password,
+        options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`, data: { full_name: parsed.data.fullName, display_name: parsed.data.displayName, instrument_role: parsed.data.instrumentRole } },
+      })
+      if (authError) { setError(authError.message); return }
+      if (data.session) navigate(next, { replace: true })
+      else setNeedsEmail(true)
+    } catch (signupError) {
+      setError(signupError instanceof Error ? signupError.message : 'Could not create your account. Check your connection and try again.')
+    } finally {
+      setPending(false)
+    }
   }
 
   async function resendConfirmation() {
     if (!supabase || resendingConfirmation) return
     setResendingConfirmation(true); setResendMessage(''); setResendError('')
-    const { error: resendError } = await supabase.auth.resend({
-      type: 'signup',
-      email: values.email,
-      options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
-    })
-    setResendingConfirmation(false)
-    if (resendError) setResendError(resendError.message)
-    else setResendMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
+    try {
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: values.email,
+        options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
+      })
+      if (resendError) setResendError(resendError.message)
+      else setResendMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
+    } catch (resendError) {
+      setResendError(resendError instanceof Error ? resendError.message : 'Could not resend the confirmation email. Check your connection and try again.')
+    } finally {
+      setResendingConfirmation(false)
+    }
   }
 
   if (needsEmail) return <AuthFrame eyebrow="ONE LAST STEP"><div className="auth-back"><ArrowLeft size={15} /> ACCOUNT CREATED</div><AuthHeading eyebrow="CHECK YOUR INBOX" title="Verify your email.">We sent a confirmation link to <strong>{values.email}</strong>. Open it to finish creating your Praisely account.</AuthHeading><div className="email-confirmation-next-step"><AuthNotice kind="info">After confirming, return here and sign in. Your invitation link will still be waiting.</AuthNotice>{resendError && <AuthNotice kind="error">{resendError}</AuthNotice>}{resendMessage && <AuthNotice kind="success">{resendMessage}</AuthNotice>}<button className="button button-secondary email-resend-button" type="button" disabled={resendingConfirmation} onClick={() => void resendConfirmation()}>{resendingConfirmation && <LoaderCircle className="spin" size={15} />} {resendingConfirmation ? 'Sending confirmation...' : 'Resend confirmation email'}</button><ButtonLink className="email-confirmation-login" to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} size="lg">Continue to sign in</ButtonLink></div></AuthFrame>
@@ -298,12 +325,13 @@ export function ResetPasswordPage() {
       setPending(false)
     }
   }
-  return <AuthFrame><Link className="auth-back" to="/login"><ArrowLeft size={15} /> Sign in</Link><AuthHeading eyebrow="PASSWORD RESET" title="Choose a new password.">{loading ? 'Checking your reset link…' : user ? 'Use at least 8 characters for your new password.' : 'Open the latest reset link from your inbox to continue.'}</AuthHeading>{user ? <form className="auth-form" onSubmit={submit} noValidate><Field label="New password"><PasswordInput autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></Field><Field label="Confirm new password"><PasswordInput autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it again" /></Field>{error && <AuthNotice kind="error">{error}</AuthNotice>}{message && <AuthNotice kind="success">{message}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending}>{pending && <LoaderCircle className="spin" size={16} />} Update password <ArrowUpRight size={16} /></button></form> : !loading ? <AuthNotice kind="error">This password reset session is missing or expired. Request a new link to continue.</AuthNotice> : null}</AuthFrame>
+  return <AuthFrame><Link className="auth-back" to="/login"><ArrowLeft size={15} /> Sign in</Link><AuthHeading eyebrow="PASSWORD RESET" title="Choose a new password.">{loading ? 'Checking your reset link…' : user ? 'Use at least 8 characters for your new password.' : 'Open the latest reset link from your inbox to continue.'}</AuthHeading>{user ? <form className="auth-form" onSubmit={submit} noValidate><Field label="New password"><PasswordInput autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></Field><Field label="Confirm new password"><PasswordInput autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it again" /></Field>{error && <AuthNotice kind="error">{error}</AuthNotice>}{message && <AuthNotice kind="success">{message}</AuthNotice>}<button className="button button-primary auth-submit" disabled={pending}>{pending && <LoaderCircle className="spin" size={16} />} Update password <ArrowUpRight size={16} /></button></form> : !loading ? <><AuthNotice kind="error">This password reset session is missing or expired. Request a new link to continue.</AuthNotice><p className="auth-switch"><Link to={`/forgot-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`}>Request another reset link</Link></p></> : null}</AuthFrame>
 }
 
 export function VerifyEmailPage() {
   const { user, loading } = useAuth()
   const [searchParams] = useSearchParams()
+  const next = getNextPath(searchParams)
   const [status, setStatus] = useState<'checking' | 'success' | 'error' | 'instruction'>('checking')
   const [error, setError] = useState('')
   const completedCallback = useRef('')
@@ -328,17 +356,24 @@ export function VerifyEmailPage() {
     completedCallback.current = callbackKey
 
     async function finishConfirmation() {
-      if (!supabase) { setError('Email confirmation is unavailable until Supabase is configured.'); setStatus('error'); return }
-      if (tokenHash) {
-        if (!isOtpType) { setError('This confirmation link has an unsupported type. Request a new email and try again.'); setStatus('error'); return }
-        const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType as 'signup' | 'email' })
-        if (verifyError) { if (alive) { setError(verifyError.message); setStatus('error') }; return }
-      } else if (!currentUser.current) {
-        if (alive) { setError('This confirmation link is invalid or has expired. Request a new confirmation email and try again.'); setStatus('error') }
-        return
+      try {
+        if (!supabase) { setError('Email confirmation is unavailable until Supabase is configured.'); setStatus('error'); return }
+        if (tokenHash) {
+          if (!isOtpType) { setError('This confirmation link has an unsupported type. Request a new email and try again.'); setStatus('error'); return }
+          const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType as 'signup' | 'email' })
+          if (verifyError) { if (alive) { setError(verifyError.message); setStatus('error') }; return }
+        } else if (!currentUser.current) {
+          if (alive) { setError('This confirmation link is invalid or has expired. Request a new confirmation email and try again.'); setStatus('error') }
+          return
+        }
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+        if (alive) setStatus('success')
+      } catch (confirmationError) {
+        if (alive) {
+          setError(confirmationError instanceof Error ? confirmationError.message : 'Could not confirm your email. Check your connection and open the link again.')
+          setStatus('error')
+        }
       }
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-      if (alive) setStatus('success')
     }
 
     void finishConfirmation()
@@ -350,6 +385,6 @@ export function VerifyEmailPage() {
     return <i className="signup-confetti-bit" key={index} style={{ '--x': `${Math.cos(angle) * distance}px`, '--y': `${Math.sin(angle) * distance}px`, '--spin': `${180 + (index % 4) * 90}deg`, '--delay': `${index % 7 * 18}ms` } as CSSProperties} />
   })
   const success = status === 'success'
-  return <AuthFrame eyebrow="EMAIL CONFIRMATION"><section className="login-card signup-confirmation-card">{success && <div className="signup-confetti" aria-hidden="true">{confetti}</div>}<Link className="login-card-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><div className={`signup-confirmation-mark ${success ? 'confirmation-success' : ''}`}>{status === 'checking' ? <LoaderCircle className="spin" size={25} /> : <BadgeCheck size={27} />}</div><AuthHeading eyebrow={status === 'checking' ? 'CHECKING YOUR EMAIL' : success ? 'EMAIL CONFIRMED' : status === 'error' ? 'CONFIRMATION ISSUE' : 'EMAIL CONFIRMATION'} title={status === 'checking' ? 'One moment.' : success ? 'Thank you for signing up to Praisely!' : status === 'error' ? 'We couldn’t confirm your email.' : 'Check your email to confirm.'}>{status === 'checking' ? 'We’re verifying your confirmation link.' : success ? 'Your email is confirmed. You may now close this page and log in to your Praisely app.' : status === 'error' ? error : 'Open the confirmation link sent to your Gmail account to finish signing up.'}</AuthHeading>{success ? <ButtonLink className="signup-confirmation-login" to="/login" size="lg">Go to login <ArrowUpRight size={16} /></ButtonLink> : status === 'error' ? <ButtonLink to="/login" variant="secondary">Back to login</ButtonLink> : status === 'instruction' ? <ButtonLink to="/login" variant="secondary">Back to login</ButtonLink> : <div className="song-loading"><LoaderCircle className="spin" size={16} /> Confirming account…</div>}</section></AuthFrame>
+  return <AuthFrame eyebrow="EMAIL CONFIRMATION"><section className="login-card signup-confirmation-card">{success && <div className="signup-confetti" aria-hidden="true">{confetti}</div>}<Link className="login-card-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" aria-hidden="true" /><span>PRAISELY</span></Link><div className={`signup-confirmation-mark ${success ? 'confirmation-success' : ''}`}>{status === 'checking' ? <LoaderCircle className="spin" size={25} /> : <BadgeCheck size={27} />}</div><AuthHeading eyebrow={status === 'checking' ? 'CHECKING YOUR EMAIL' : success ? 'EMAIL CONFIRMED' : status === 'error' ? 'CONFIRMATION ISSUE' : 'EMAIL CONFIRMATION'} title={status === 'checking' ? 'One moment.' : success ? 'Thank you for signing up to Praisely!' : status === 'error' ? 'We couldn’t confirm your email.' : 'Check your email to confirm.'}>{status === 'checking' ? 'We’re verifying your confirmation link.' : success ? 'Your email is confirmed. You may now close this page and log in to your Praisely app.' : status === 'error' ? error : 'Open the confirmation link sent to your Gmail account to finish signing up.'}</AuthHeading>{success ? <ButtonLink className="signup-confirmation-login" to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} size="lg">Go to login <ArrowUpRight size={16} /></ButtonLink> : status === 'error' ? <ButtonLink to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} variant="secondary">Back to login</ButtonLink> : status === 'instruction' ? <ButtonLink to={`/login${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`} variant="secondary">Back to login</ButtonLink> : <div className="song-loading"><LoaderCircle className="spin" size={16} /> Confirming account…</div>}</section></AuthFrame>
 }
 

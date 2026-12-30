@@ -39,36 +39,43 @@ export function SessionHistoryPage() {
     const requestId = ++requestSequence.current
     if (!supabase || !user) { setError('Connect Supabase and sign in to view sessions.'); setLoading(false); return }
     if (showLoading) { setLoading(true); setError('') }
-    const { data: memberships, error: memberError } = await supabase.from('room_session_members').select('session_id,role').eq('user_id', user.id)
-    if (requestId !== requestSequence.current) return
-    if (memberError) { setError(memberError.message); setLoading(false); return }
-    const ids = (memberships ?? []).map((item) => item.session_id)
-    if (!ids.length) { setSessions([]); setLoading(false); return }
-    const fullHistory = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at,service_snapshot').in('id', ids).order('started_at', { ascending: false }).limit(50)
-    let sessionRows = fullHistory.data
-    let sessionErrorMessage = fullHistory.error?.message
-    if (fullHistory.error) {
-      const basicHistory = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at').in('id', ids).order('started_at', { ascending: false }).limit(50)
-      sessionRows = basicHistory.data as typeof sessionRows
-      sessionErrorMessage = basicHistory.error?.message
+    try {
+      const { data: memberships, error: memberError } = await supabase.from('room_session_members').select('session_id,role').eq('user_id', user.id)
+      if (requestId !== requestSequence.current) return
+      if (memberError) { setError(memberError.message); return }
+      const ids = (memberships ?? []).map((item) => item.session_id)
+      if (!ids.length) { setSessions([]); setError(''); return }
+      const fullHistory = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at,service_snapshot').in('id', ids).order('started_at', { ascending: false }).limit(50)
+      let sessionRows = fullHistory.data
+      let sessionErrorMessage = fullHistory.error?.message
+      if (fullHistory.error) {
+        const basicHistory = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at,ended_at').in('id', ids).order('started_at', { ascending: false }).limit(50)
+        sessionRows = basicHistory.data as typeof sessionRows
+        sessionErrorMessage = basicHistory.error?.message
+      }
+      if (requestId !== requestSequence.current) return
+      if (!sessionRows) { setError(sessionErrorMessage ?? 'Sessions could not be loaded.'); return }
+      const roomIds = [...new Set(sessionRows.map((session) => session.room_id))]
+      const { data: rooms, error: roomError } = roomIds.length ? await supabase.from('rooms').select('id,name').in('id', roomIds) : { data: [], error: null }
+      if (requestId !== requestSequence.current) return
+      setError(roomError?.message ?? '')
+      const membershipBySession = new Map((memberships ?? []).map((membership) => [membership.session_id, membership.role]))
+      setSessions(sessionRows.map((session) => {
+        const service = parseSessionServiceSnapshot('service_snapshot' in session ? session.service_snapshot : null)
+        const serviceSummary = service ? [service.date ? new Date(`${service.date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '', service.time ? new Date(`1970-01-01T${service.time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', service.location || ''].filter(Boolean).join(' · ') || null : null
+        return { id: session.id, roomId: session.room_id, roomName: rooms?.find((room) => room.id === session.room_id)?.name ?? 'Worship room', title: session.title || 'Worship session', hostId: session.host_id, status: session.status, startedAt: session.started_at, endedAt: session.ended_at, role: membershipBySession.get(session.id) ?? 'member', serviceSummary }
+      }))
+    } catch (loadError) {
+      if (requestId === requestSequence.current) setError(loadError instanceof Error ? loadError.message : 'Could not load sessions. Check your connection and try again.')
+    } finally {
+      if (requestId === requestSequence.current) setLoading(false)
     }
-    if (requestId !== requestSequence.current) return
-    if (!sessionRows) { setError(sessionErrorMessage ?? 'Sessions could not be loaded.'); setLoading(false); return }
-    const roomIds = [...new Set(sessionRows.map((session) => session.room_id))]
-    const { data: rooms, error: roomError } = roomIds.length ? await supabase.from('rooms').select('id,name').in('id', roomIds) : { data: [], error: null }
-    if (requestId !== requestSequence.current) return
-    if (roomError) setError(roomError.message)
-    else setError('')
-    const membershipBySession = new Map((memberships ?? []).map((membership) => [membership.session_id, membership.role]))
-    setSessions(sessionRows.map((session) => {
-      const service = parseSessionServiceSnapshot('service_snapshot' in session ? session.service_snapshot : null)
-      const serviceSummary = service ? [service.date ? new Date(`${service.date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '', service.time ? new Date(`1970-01-01T${service.time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', service.location || ''].filter(Boolean).join(' · ') || null : null
-      return { id: session.id, roomId: session.room_id, roomName: rooms?.find((room) => room.id === session.room_id)?.name ?? 'Worship room', title: session.title || 'Worship session', hostId: session.host_id, status: session.status, startedAt: session.started_at, endedAt: session.ended_at, role: membershipBySession.get(session.id) ?? 'member', serviceSummary }
-    }))
-    setLoading(false)
   }, [user])
 
-  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    void load(true)
+    return () => { requestSequence.current += 1 }
+  }, [load])
   useEffect(() => {
     if (!supabase || !user) return
     const client = supabase
@@ -93,7 +100,7 @@ export function SessionHistoryPage() {
   }
   const query = sessionQuery.trim().toLowerCase()
   const visibleSessions = sessions.filter((session) => (statusFilter === 'all' || session.status === statusFilter) && (!query || `${session.title} ${session.roomName}`.toLowerCase().includes(query)))
-  return <main className="song-page"><SessionTopbar roomName="" roomId="" /><div className="song-content session-history-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM ACTIVITY</p><h1>Sessions.</h1><p className="song-subtitle">Return to a live presentation or review your recent worship sessions.</p>{error && <p className="song-error" role="alert">{error}</p>}{!loading && sessions.length > 0 && <div className="session-history-tools"><label className="song-search"><Search size={15} /><input value={sessionQuery} onChange={(event) => setSessionQuery(event.target.value)} placeholder="Search sessions or rooms" aria-label="Search sessions or rooms" /></label><label><span>Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}><option value="all">All sessions</option><option value="live">Live</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label><small>{visibleSessions.length} of {sessions.length}</small></div>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading sessions...</div> : sessions.length ? visibleSessions.length ? <div className="session-history-list">{visibleSessions.map((session) => { const duration = sessionDuration(session); const destination = `/sessions/${session.id}/${session.hostId === user?.id || session.role === 'host' || session.role === 'co_host' ? 'host' : 'display'}`; return <article key={session.id}><span className={`session-status status-${session.status}`}>{session.status === 'ended' ? 'ENDED' : session.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><div className="session-history-copy"><b>{session.title}</b><span>{session.roomName}</span><small><CalendarClock size={12} /> {new Date(session.startedAt).toLocaleString()}</small>{session.serviceSummary && <small><MapPin size={12} /> Service {session.serviceSummary}</small>}{duration && <small><Clock3 size={12} /> Duration {duration}</small>}</div><Link className="button button-secondary" to={destination}>{session.status === 'ended' ? 'Review session' : 'Rejoin session'} <ArrowRight size={14} /></Link></article> })}</div> : <div className="song-empty compact"><Radio size={20} /><h2>No sessions match these filters.</h2><p>Try another search or status.</p></div> : <div className="song-empty"><span className="empty-icon"><Radio size={20} /></span><h2>No sessions yet.</h2><p>Sessions you host or join will appear here.</p><ButtonLink to="/rooms" variant="secondary">Browse your rooms <ArrowRight size={14} /></ButtonLink></div>}</div></main>
+  return <main className="song-page"><SessionTopbar roomName="" roomId="" /><div className="song-content session-history-content"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM ACTIVITY</p><h1>Sessions.</h1><p className="song-subtitle">Return to a live presentation or review your recent worship sessions.</p>{error && <div className="song-error" role="alert"><span>{error}</span><button type="button" onClick={() => void load(true)}>Try again</button></div>}{!loading && sessions.length > 0 && <div className="session-history-tools"><label className="song-search"><Search size={15} /><input value={sessionQuery} onChange={(event) => setSessionQuery(event.target.value)} placeholder="Search sessions or rooms" aria-label="Search sessions or rooms" /></label><label><span>Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}><option value="all">All sessions</option><option value="live">Live</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label><small>{visibleSessions.length} of {sessions.length}</small></div>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading sessions...</div> : sessions.length ? visibleSessions.length ? <div className="session-history-list">{visibleSessions.map((session) => { const duration = sessionDuration(session); const destination = `/sessions/${session.id}/${session.hostId === user?.id || session.role === 'host' || session.role === 'co_host' ? 'host' : 'display'}`; return <article key={session.id}><span className={`session-status status-${session.status}`}>{session.status === 'ended' ? 'ENDED' : session.status === 'paused' ? 'PAUSED' : 'LIVE'}</span><div className="session-history-copy"><b>{session.title}</b><span>{session.roomName}</span><small><CalendarClock size={12} /> {new Date(session.startedAt).toLocaleString()}</small>{session.serviceSummary && <small><MapPin size={12} /> Service {session.serviceSummary}</small>}{duration && <small><Clock3 size={12} /> Duration {duration}</small>}</div><Link className="button button-secondary" to={destination}>{session.status === 'ended' ? 'Review session' : 'Rejoin session'} <ArrowRight size={14} /></Link></article> })}</div> : <div className="song-empty compact"><Radio size={20} /><h2>No sessions match these filters.</h2><p>Try another search or status.</p></div> : <div className="song-empty"><span className="empty-icon"><Radio size={20} /></span><h2>No sessions yet.</h2><p>Sessions you host or join will appear here.</p><ButtonLink to="/rooms" variant="secondary">Browse your rooms <ArrowRight size={14} /></ButtonLink></div>}</div></main>
 }
 export function SessionInvitationPage() {
   const { id = '' } = useParams()
@@ -461,7 +468,10 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
     setPendingId(member.id); setError('')
     try {
       const { error: updateError } = await supabase.rpc('approve_room_membership', { p_membership_id: member.id })
-      if (updateError) setError(updateError.message)
+      if (updateError?.message.toLowerCase().includes('no longer pending') || updateError?.message.toLowerCase().includes('could not be found')) {
+        await reload()
+        setError('This request was already handled. The member list has been refreshed.')
+      } else if (updateError) setError(updateError.message)
       else await reload()
     } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'Could not approve this room request.') }
     finally { setPendingId('') }
@@ -473,7 +483,11 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
     try {
       const { data, error: declineError } = await supabase.from('room_memberships').update({ status: 'revoked' }).eq('id', member.id).eq('status', 'pending').select('id').maybeSingle()
       if (declineError) setError(declineError.message)
-      else if (!data) setError('This room request changed before it could be declined. Refresh the list and check its current status.')
+      else if (!data) {
+        await reload()
+        setRequestToDecline(null)
+        setError('This request was already handled. The member list has been refreshed.')
+      }
       else { setRequestToDecline(null); await reload() }
     } catch (declineError) { setError(declineError instanceof Error ? declineError.message : 'Could not decline this room request.') }
     finally { setPendingId('') }

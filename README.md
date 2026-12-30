@@ -406,3 +406,67 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 219 account recovery resilience: password-reset email and password-update requests now recover from network exceptions, show a retryable error, and always clear their loading state.
 
 - [x] Phase 220 landing page product guidance: a host/musician/projector comparison and practical FAQs explain key preferences, projection behavior, installation steps, room sharing, and internet requirements.
+
+- [x] Phase 221 landing metadata: the public page now has a descriptive title, canonical Praisely URL, app icon links, and Open Graph/Twitter metadata for consistent shared-link previews.
+
+- [x] Phase 222 expired reset recovery: expired or missing password-reset sessions now include a direct link to request another email, preserving any safe next destination.
+
+- [x] Phase 223 email-confirmation resilience: Gmail confirmation links now turn unexpected network exceptions into a readable confirmation error instead of leaving the page stuck on its loading state.
+
+- [x] Phase 224 registration resilience: account creation and confirmation-email resend now handle network exceptions and always clear their pending state so users can retry.
+
+- [x] Phase 225 login resilience: email sign-in, confirmation resend, and Google OAuth surface unexpected network failures and clear pending states; successful email sign-in retains its full portal animation before navigation.
+
+- [x] Phase 226 first-run dashboard guide: new accounts with no songs or owned rooms see a three-step path to add a song, prepare a room, and invite the team, with phone-friendly cards.
+
+- [x] Phase 227 adaptive setup checklist: dashboard onboarding tracks songbook, room, playlist, and team invitation separately, stays visible until all four are ready, and routes each step to the next relevant screen.
+
+- [x] Phase 228 checklist destination accuracy: the prepared-set step opens a room that already has a playlist when one exists, while the invite step can still target the room needing setup.
+
+- [x] Phase 229 active-session home access: the dashboard surfaces live and paused sessions with direct host/member links so the current presentation is easy to rejoin.
+
+- [x] Phase 230 live dashboard refresh: Home reacts to session state and the signed-in user's join/leave updates, with a five-second fallback poll when realtime cannot connect. Migration 051 publishes session membership changes.
+
+- [x] Phase 231 steady dashboard refresh: session broadcasts no longer clear the existing setup checklist or active-session cards while refreshed workspace data is loading.
+
+- [x] Phase 232 live-session card spacing: title, live status, room detail, and arrow use explicit grid positions so they do not collide on narrow dashboard cards.
+
+- [x] Phase 233 invitation continuity after email confirmation: login links from success, expired/error, and instruction states preserve the validated invitation destination through the signup handoff.
+
+- [x] Phase 234 public search discovery: added a Praisely sitemap for the landing, terms, and privacy pages, plus crawler rules excluding private workspaces, auth, invitation, and scan routes.
+
+- [x] Phase 235 PWA manifest polish: the installed app now uses the Praisely casing, a workflow-focused description, music/productivity categories, and launcher shortcuts to Songs, Rooms, and Sessions.
+
+- [x] Phase 236 Android maskable app icon: the PWA manifest now uses a dedicated full-bleed 512px PNG launcher icon for Android masks, while the standard rounded PNG and iOS touch icon remain unchanged.
+
+- [x] Phase 237 dashboard checklist rendering: removed a literal newline escape left between the live-session card and first-run setup guide so it no longer appears as stray dashboard text.
+
+- [x] Phase 238 setup checklist room routing: the playlist preparation step now opens the room selected for that step, even when the invite step targets a different room.
+
+- [x] Phase 239 Your Worship Flow playlist routing: reopening a completed playlist step now takes the user to a room with a saved set; an incomplete step still opens a room that needs preparation.
+
+- [x] Phase 240 setup guide completion copy: the completed room step now reads “Room ready” instead of asking users to create another room.
+
+- [x] Phase 241 worship-flow dialog accessibility: keyboard focus is contained while the modal is open, Escape closes it, and closing returns focus to its launcher.
+
+- [x] Phase 242 playlist key fallback messaging: adding a song reports the missing transposition migration only for missing-table errors; connection and permission failures now show their actual cause.
+
+- [x] Phase 243 song editor save recovery: thrown save requests now show a retryable error and always clear the saving state, preserving the local draft on failure.
+
+- [x] Phase 244 song editor load recovery: thrown song or section requests now clear the loading state and show the connection error; organization membership lookup errors are surfaced instead of being misreported as missing edit access.
+
+- [x] Phase 245 song library resilience: thrown library refreshes and restore requests now recover cleanly, stale refresh responses are ignored, and saved-key lookup problems no longer hide the song list.
+
+- [x] Phase 246 song detail resilience: song details now recover from thrown requests, preserve the displayed preferred key during transient lookup errors, and favorite/duplicate actions always clear their pending state.
+
+- [x] Phase 247 room playlist loading resilience: playlist loading ignores stale responses, clears its spinner after thrown requests, and offers an in-page retry for connection failures without discarding local set drafts.
+
+- [x] Phase 248 playlist exit draft flush: room playlist edits are synchronously written to the local recovery draft when the browser hides or unloads the page, covering Back navigation and mobile app suspension before the debounce completes.
+
+- [x] Phase 249 session history recovery: session history now catches thrown requests, ignores stale responses, clears loading reliably, and provides an in-page retry when session links cannot be loaded.
+
+- [x] Phase 250 live-session approval race recovery: if another host approves or declines a join request first, the session panel refreshes the member list and reports that the request was already handled.
+
+- [x] Phase 251 room invitation continuity: late responses from an old invitation no longer overwrite the currently opened invite, and declined-request retries now reconcile with the server’s active/pending status.
+
+- [x] Phase 252 pending invitation clarity: the join-request page now shows a waiting state instead of a perpetual spinner and provides a manual approval-status check alongside realtime updates.

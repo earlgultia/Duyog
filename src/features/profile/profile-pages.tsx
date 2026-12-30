@@ -174,26 +174,43 @@ type WorkspaceStats = { songs: number; rooms: number; preparedRooms: number; inv
 function WorkspaceSetupChecklist({ stats }: { stats: WorkspaceStats }) {
   const [open, setOpen] = useState(false)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLElement>(null)
+  const restoreFocusRef = useRef(true)
   const roomPath = stats.setupRoomId ? `/rooms/${stats.setupRoomId}` : '/rooms/create'
   const readyRoomPath = stats.readyRoomId ? `/rooms/${stats.readyRoomId}` : roomPath
   const steps = [
     { label: stats.songs ? 'Song library ready' : 'Add your first song', detail: stats.songs ? `${stats.songs} song${stats.songs === 1 ? '' : 's'} saved for your team.` : 'Save lyrics, chords, and sections for your set.', done: stats.songs > 0, to: stats.songs ? '/songs' : '/songs/create' },
-    { label: stats.rooms ? 'Create a worship room' : 'Create your first room', detail: stats.rooms ? `${stats.rooms} room${stats.rooms === 1 ? '' : 's'} ready for set preparation.` : 'Choose a room name and set an optional service date.', done: stats.rooms > 0, to: stats.rooms ? '/rooms' : '/rooms/create' },
-    { label: 'Prepare the room set', detail: stats.preparedRooms ? `${stats.preparedRooms} room${stats.preparedRooms === 1 ? '' : 's'} have a saved set.` : 'Add songs to a room playlist and save the set.', done: stats.preparedRooms > 0, to: stats.setupRoomId ? `${roomPath}/playlist` : '/rooms', locked: !stats.rooms },
+    { label: stats.rooms ? 'Room ready' : 'Create your first room', detail: stats.rooms ? `${stats.rooms} room${stats.rooms === 1 ? '' : 's'} ready for set preparation.` : 'Choose a room name and set an optional service date.', done: stats.rooms > 0, to: stats.rooms ? '/rooms' : '/rooms/create' },
+    { label: 'Prepare the room set', detail: stats.preparedRooms ? `${stats.preparedRooms} room${stats.preparedRooms === 1 ? '' : 's'} have a saved set.` : 'Add songs to a room playlist and save the set.', done: stats.preparedRooms > 0, to: stats.readyRoomId ? `${readyRoomPath}/playlist` : stats.setupRoomId ? `${roomPath}/playlist` : '/rooms', locked: !stats.rooms },
     { label: 'Invite your musicians', detail: stats.invitedMembers ? `${stats.invitedMembers} teammate${stats.invitedMembers === 1 ? '' : 's'} joined a room.` : 'Share a secure invitation link or QR code.', done: stats.invitedMembers > 0, to: stats.rooms ? `${readyRoomPath}/invite` : '/rooms', locked: !stats.rooms },
     { label: 'Lead your first live session', detail: stats.sessions ? `${stats.sessions} live session${stats.sessions === 1 ? '' : 's'} started.` : 'Start the prepared set and lead together in real time.', done: stats.sessions > 0, to: readyRoomPath, locked: !stats.preparedRooms },
   ]
   const completedSteps = steps.filter((step) => step.done).length
   useEffect(() => {
     if (!open) return
+    restoreFocusRef.current = true
     closeButtonRef.current?.focus()
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    const handleDialogKeys = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); return }
+      if (event.key !== 'Tab') return
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      if (!focusable?.length) return
+      const first = focusable[0]!
+      const last = focusable[focusable.length - 1]!
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || !dialogRef.current?.contains(active))) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && (active === last || !dialogRef.current?.contains(active))) { event.preventDefault(); first.focus() }
+    }
+    window.addEventListener('keydown', handleDialogKeys)
+    return () => {
+      window.removeEventListener('keydown', handleDialogKeys)
+      if (restoreFocusRef.current && triggerRef.current?.isConnected) triggerRef.current.focus()
+    }
   }, [open])
   return <>
-    <section className="dashboard-flow-launcher"><button type="button" className="dashboard-flow-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="dashboard-flow-dialog" onClick={() => setOpen(true)}><span className="dashboard-flow-trigger-mark"><img src="/praisely-app-icon-v5-512.png" alt="" /></span><span className="dashboard-flow-trigger-copy"><small>YOUR WORSHIP FLOW</small><b>{completedSteps === steps.length ? 'Your team flow is ready' : 'Continue setting up your team'}</b><span>{completedSteps} of {steps.length} steps complete</span></span><ChevronDown size={18} /></button></section>
-    {open && <div className="dashboard-flow-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false) }}><section className="dashboard-flow-dialog dashboard-onboarding" id="dashboard-flow-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboard-flow-title" onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}><header><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP FLOW</p><h2 id="dashboard-flow-title">{completedSteps === steps.length ? 'Your team is ready.' : 'Keep your team moving together.'}</h2><p>{completedSteps === steps.length ? 'You’ve completed every step. Revisit any part of the flow whenever you need.' : 'Pick up at the next step. Your progress updates as you prepare and lead.'}</p></div><button ref={closeButtonRef} type="button" className="dashboard-flow-close" aria-label="Close Your Worship Flow" onClick={() => setOpen(false)}><X size={18} /></button></header><div className="dashboard-flow-progress" aria-label={`${completedSteps} of ${steps.length} steps complete`}><span style={{ width: `${(completedSteps / steps.length) * 100}%` }} /></div><div className="dashboard-onboarding-steps">{steps.map((step, index) => <Link className={`dashboard-onboarding-step${step.done ? ' complete' : ''}${step.locked && !step.done ? ' locked' : ''}`} to={step.to} key={step.label} onClick={() => setOpen(false)}><span className="dashboard-onboarding-number">{step.done ? <Check size={15} /> : String(index + 1).padStart(2, '0')}</span><span><b>{step.label}</b><small>{step.detail}</small></span><ArrowUpRight size={15} /></Link>)}</div></section></div>}
+    <section className="dashboard-flow-launcher"><button ref={triggerRef} type="button" className="dashboard-flow-trigger" aria-haspopup="dialog" aria-expanded={open} aria-controls="dashboard-flow-dialog" onClick={() => setOpen(true)}><span className="dashboard-flow-trigger-mark"><img src="/praisely-app-icon-v5-512.png" alt="" /></span><span className="dashboard-flow-trigger-copy"><small>YOUR WORSHIP FLOW</small><b>{completedSteps === steps.length ? 'Your team flow is ready' : 'Continue setting up your team'}</b><span>{completedSteps} of {steps.length} steps complete</span></span><ChevronDown size={18} /></button></section>
+    {open && <div className="dashboard-flow-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false) }}><section ref={dialogRef} className="dashboard-flow-dialog dashboard-onboarding" id="dashboard-flow-dialog" role="dialog" aria-modal="true" aria-labelledby="dashboard-flow-title"><header><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP FLOW</p><h2 id="dashboard-flow-title">{completedSteps === steps.length ? 'Your team is ready.' : 'Keep your team moving together.'}</h2><p>{completedSteps === steps.length ? 'You’ve completed every step. Revisit any part of the flow whenever you need.' : 'Pick up at the next step. Your progress updates as you prepare and lead.'}</p></div><button ref={closeButtonRef} type="button" className="dashboard-flow-close" aria-label="Close Your Worship Flow" onClick={() => setOpen(false)}><X size={18} /></button></header><div className="dashboard-flow-progress" aria-label={`${completedSteps} of ${steps.length} steps complete`}><span style={{ width: `${(completedSteps / steps.length) * 100}%` }} /></div><div className="dashboard-onboarding-steps">{steps.map((step, index) => <Link className={`dashboard-onboarding-step${step.done ? ' complete' : ''}${step.locked && !step.done ? ' locked' : ''}`} to={step.to} key={step.label} onClick={() => { restoreFocusRef.current = false; setOpen(false) }}><span className="dashboard-onboarding-number">{step.done ? <Check size={15} /> : String(index + 1).padStart(2, '0')}</span><span><b>{step.label}</b><small>{step.detail}</small></span><ArrowUpRight size={15} /></Link>)}</div></section></div>}
   </>
 }
 
@@ -206,15 +223,22 @@ export function DashboardPage() {
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const [stats, setStats] = useState<WorkspaceStats>({ songs: 0, rooms: 0, preparedRooms: 0, invitedMembers: 0, sessions: 0, setupRoomId: null, readyRoomId: null, upcoming: [], recent: [] })
+  const [activeSessions, setActiveSessions] = useState<ActivityItem[]>([])
   const [favoriteSongs, setFavoriteSongs] = useState<Array<{ id: string; title: string; artist: string | null; original_key: string | null }>>([])
   const [loading, setLoading] = useState(true)
   const [setupLoaded, setSetupLoaded] = useState(false)
+  const [homeRefreshToken, setHomeRefreshToken] = useState(0)
   const [error, setError] = useState('')
+  const dashboardUserId = useRef('')
   useEffect(() => {
     let alive = true
     async function load() {
       if (!supabase || !user) { setError('Connect Supabase and sign in to load your workspace.'); setLoading(false); return }
-      setSetupLoaded(false)
+      if (dashboardUserId.current !== user.id) {
+        dashboardUserId.current = user.id
+        setSetupLoaded(false)
+        setActiveSessions([])
+      }
       const today = new Date().toISOString().slice(0, 10)
       setAvatarUrl(readCachedAvatar(user.id))
       void supabase.from('profiles').select('avatar_url').eq('id', user.id).maybeSingle().then(({ data }) => {
@@ -223,7 +247,7 @@ export function DashboardPage() {
         setAvatarUrl(nextAvatarUrl)
         cacheAvatar(user.id, nextAvatarUrl)
       })
-      const recentSessionMemberships = supabase.from('room_session_members').select('session_id,role').eq('user_id', user.id).order('joined_at', { ascending: false }).limit(6)
+      const recentSessionMemberships = supabase.from('room_session_members').select('session_id,role,left_at').eq('user_id', user.id).order('joined_at', { ascending: false }).limit(6)
       const activeRoomMemberships = supabase.from('room_memberships').select('room_id').eq('user_id', user.id).eq('status', 'active')
       const [profileResult, songsCount, ownedRooms, upcomingRooms, recentSongs, recentRooms] = await Promise.all([
         supabase.from('profiles').select('display_name,full_name').eq('id', user.id).maybeSingle(),
@@ -288,10 +312,12 @@ export function DashboardPage() {
 
       void (async () => {
         const { data: memberships, error: membershipError } = await recentSessionMemberships
-        if (!alive || membershipError || !memberships?.length) return
+        if (!alive) return
+        if (membershipError || !memberships?.length) { setActiveSessions([]); return }
         const sessionIds = memberships.map((membership) => membership.session_id)
         const { data: sessionRows, error: sessionError } = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at').in('id', sessionIds).order('started_at', { ascending: false }).limit(6)
-        if (!alive || sessionError || !sessionRows?.length) return
+        if (!alive) return
+        if (sessionError || !sessionRows?.length) { setActiveSessions([]); return }
         const roomIds = [...new Set(sessionRows.map((session) => session.room_id))]
         const { data: sessionRooms, error: roomError } = await supabase.from('rooms').select('id,name').in('id', roomIds)
         if (!alive || roomError) return
@@ -302,6 +328,8 @@ export function DashboardPage() {
           const status = session.status === 'ended' ? 'Completed session' : session.status === 'paused' ? 'Paused session' : 'Live session'
           return { id: `session-${session.id}`, title: session.title || 'Worship session', detail: `${roomNames.get(session.room_id) ?? 'Worship room'} · ${status}`, date: session.started_at, to: `/sessions/${session.id}/${host ? 'host' : 'display'}`, kind: 'session' }
         })
+        const joinedSessionIds = new Set(memberships.filter((membership) => !membership.left_at).map((membership) => membership.session_id))
+        setActiveSessions(sessionActivity.filter((item) => joinedSessionIds.has(item.id.slice('session-'.length)) && (item.detail.includes('Live session') || item.detail.includes('Paused session'))))
         setStats((current) => ({ ...current, recent: [...current.recent, ...sessionActivity].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) }))
       })()
 
@@ -316,7 +344,22 @@ export function DashboardPage() {
     }
     void load()
     return () => { alive = false }
-  }, [user])
+  }, [homeRefreshToken, user])
+  useEffect(() => {
+    if (!supabase || !user?.id) return
+    const client = supabase
+    let realtimeReady = false
+    const refreshHome = () => setHomeRefreshToken((current) => current + 1)
+    const channel = client.channel(`dashboard-live-sessions:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions' }, refreshHome)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_session_members', filter: `user_id=eq.${user.id}` }, refreshHome)
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') { realtimeReady = true; refreshHome() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+      })
+    const timer = window.setInterval(() => { if (!realtimeReady) refreshHome() }, 5000)
+    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+  }, [user?.id])
   async function confirmSignOut() {
     if (loggingOut) return
     setLoggingOut(true); setLogoutError('')
@@ -332,9 +375,15 @@ export function DashboardPage() {
     downloadServiceCalendar(`praisely-upcoming-services-${new Date().toISOString().slice(0, 7)}.ics`, stats.upcoming)
   }
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
+  const completedSetupSteps = Number(stats.songs > 0) + Number(stats.rooms > 0) + Number(stats.preparedRooms > 0) + Number(stats.invitedMembers > 0)
+  const showSetupChecklist = !loading && setupLoaded && completedSetupSteps < 4
+  const setupRoomId = stats.setupRoomId ?? stats.readyRoomId
+  const preparedRoomId = stats.readyRoomId ?? setupRoomId
   return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" /><span><b>PRAISELY</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" fetchPriority="high" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
 
-    <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
+     <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
+     {activeSessions.length > 0 && <section className="dashboard-live-now" aria-labelledby="dashboard-live-now-title"><header><div><p className="eyebrow">HAPPENING NOW</p><h2 id="dashboard-live-now-title">Return to a live session.</h2></div><span>{activeSessions.length} active</span></header><div>{activeSessions.map((session) => <Link to={session.to} key={session.id}><span className={`dashboard-live-status${session.detail.includes("Paused session") ? " is-paused" : ""}`}>{session.detail.includes("Paused session") ? "PAUSED" : "LIVE"}</span><b>{session.title}</b><small>{session.detail}</small><ArrowUpRight size={15} /></Link>)}</div></section>}
+          {showSetupChecklist && <section className="dashboard-first-run" aria-labelledby="dashboard-first-run-title"><header><div><p className="eyebrow">YOUR SERVICE SETUP</p><h2 id="dashboard-first-run-title">Prepare the next service.</h2></div><span>{completedSetupSteps} OF 4 STEPS READY</span></header><div className="dashboard-first-run-steps"><Link className={stats.songs > 0 ? 'is-complete' : ''} to={stats.songs > 0 ? '/songs' : '/songs/create'}><span>{stats.songs > 0 ? <Check size={13} /> : '01'}</span><Music2 size={17} /><b>{stats.songs > 0 ? 'Songbook started' : 'Build your songbook'}</b><small>{stats.songs > 0 ? `${stats.songs} songs available to prepare.` : 'Add lyrics, chords, and song sections.'}</small><ArrowUpRight size={14} /></Link><Link className={stats.rooms > 0 ? 'is-complete' : ''} to={stats.rooms > 0 ? '/rooms' : '/rooms/create'}><span>{stats.rooms > 0 ? <Check size={13} /> : '02'}</span><Radio size={17} /><b>{stats.rooms > 0 ? 'Room created' : 'Create a worship room'}</b><small>{stats.rooms > 0 ? `${stats.rooms} room${stats.rooms === 1 ? '' : 's'} hosted by you.` : 'Set a service date and organize the team.'}</small><ArrowUpRight size={14} /></Link><Link className={stats.preparedRooms > 0 ? 'is-complete' : ''} to={preparedRoomId ? `/rooms/${preparedRoomId}/playlist` : '/rooms/create'}><span>{stats.preparedRooms > 0 ? <Check size={13} /> : '03'}</span><Music2 size={17} /><b>{stats.preparedRooms > 0 ? 'Set list prepared' : 'Prepare the set list'}</b><small>{stats.preparedRooms > 0 ? `${stats.preparedRooms} room${stats.preparedRooms === 1 ? '' : 's'} with songs ready.` : 'Add songs to a room playlist.'}</small><ArrowUpRight size={14} /></Link><Link className={stats.invitedMembers > 0 ? 'is-complete' : ''} to={setupRoomId ? `/rooms/${setupRoomId}/invite` : '/rooms/create'}><span>{stats.invitedMembers > 0 ? <Check size={13} /> : '04'}</span><QrCode size={17} /><b>{stats.invitedMembers > 0 ? 'Team invited' : 'Bring your team'}</b><small>{stats.invitedMembers > 0 ? `${stats.invitedMembers} teammate${stats.invitedMembers === 1 ? '' : 's'} active in your rooms.` : 'Invite musicians with a room link or QR code.'}</small><ArrowUpRight size={14} /></Link></div></section>}
     <section className="dashboard-stats" aria-label="Workspace statistics"><article><span>SONGS</span><b>{loading ? '—' : stats.songs}</b><small>Your song library</small></article><article><span>ROOMS</span><b>{loading ? '—' : stats.rooms}</b><small>Teams you host</small></article><article><span>UPCOMING SERVICES</span><b>{loading ? '—' : stats.upcoming.length}</b><small>Planned worship dates</small></article></section>
     {stats.upcoming.length > 0 && <section className="dashboard-upcoming"><header><div><p className="eyebrow">LOOKING AHEAD</p><h2>Upcoming services</h2></div><div className="dashboard-upcoming-actions"><button type="button" className="button button-ghost" onClick={exportUpcomingCalendar}><CalendarDays size={13} /> Add to calendar</button><Link to="/calendar">Calendar <ArrowUpRight size={13} /></Link><Link to="/rooms">All rooms <ArrowUpRight size={13} /></Link></div></header>{stats.upcoming.map((service) => <Link className="dashboard-upcoming-row" key={service.id} to={`/rooms/${service.id}`}><span><Radio size={15} /></span><span className="dashboard-upcoming-copy"><b>{service.name}</b><small>{[service.organizationName || 'Worship team', service.hostName ? `Host: ${service.hostName}` : '', service.service_time ? new Date(`1970-01-01T${service.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', service.service_location || ''].filter(Boolean).join(' · ')}</small></span><time>{new Date(`${service.service_date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })}</time><ArrowUpRight size={14} /></Link>)}</section>}
     {favoriteSongs.length > 0 && <section className="dashboard-favorites"><header><div><p className="eyebrow">YOUR SONGBOOK</p><h2>Favorite songs</h2></div><Link to="/songs?favorites=1">View favorites <ArrowUpRight size={13} /></Link></header><div>{favoriteSongs.map((song) => <Link key={song.id} to={`/songs/${song.id}`}><span><Star size={14} fill="currentColor" /></span><b>{song.title}</b><small>{song.artist || song.original_key || 'Song library'}</small><ArrowUpRight size={14} /></Link>)}</div></section>}

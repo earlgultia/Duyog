@@ -1,0 +1,21 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /songs
+Disallow: /rooms
+Disallow: /sessions
+Disallow: /organizations
+Disallow: /profile
+Disallow: /settings
+Disallow: /admin
+Disallow: /calendar
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /auth/
+Disallow: /join
+Disallow: /scan
+
+Sitemap: https://praiselyweb.vercel.app/sitemap.xml

@@ -65,20 +65,36 @@ export function SongLibraryPage() {
   const [favoriteIds, setFavoriteIds] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const loadSequence = useRef(0)
   const load = useCallback(async (showLoading = true) => {
     if (!supabase || !user) { setError('Connect Supabase and sign in to load your song library.'); setLoading(false); return }
+    const requestId = ++loadSequence.current
     if (showLoading) { setLoading(true); setError('') }
-    const [{ data, error: fetchError }, { data: favoriteData, error: favoriteError }, { data: transposeData }] = await Promise.all([
-      supabase.from('songs').select('id,owner_id,organization_id,title,artist,original_key,bpm,genre,updated_at,deleted_at').order('updated_at', { ascending: false }),
-      supabase.from('song_favorites').select('song_id'),
-      supabase.from('song_transpositions').select('song_id,target_key').eq('user_id', user.id),
-    ])
-    setSavedTransposeKeys(Object.fromEntries((transposeData ?? []).map((preference) => [preference.song_id, preference.target_key])))
-    if (fetchError || favoriteError) setError(fetchError?.message ?? favoriteError?.message ?? 'Could not load songs.')
-    else { setSongs(data ?? []); setFavoriteIds((favoriteData ?? []).map((favorite) => favorite.song_id)) }
-    setLoading(false)
+    try {
+      const [{ data, error: fetchError }, { data: favoriteData, error: favoriteError }, { data: transposeData, error: transposeError }] = await Promise.all([
+        supabase.from('songs').select('id,owner_id,organization_id,title,artist,original_key,bpm,genre,updated_at,deleted_at').order('updated_at', { ascending: false }),
+        supabase.from('song_favorites').select('song_id'),
+        supabase.from('song_transpositions').select('song_id,target_key').eq('user_id', user.id),
+      ])
+      if (requestId !== loadSequence.current) return
+      if (fetchError) { setError(fetchError.message); return }
+      setSongs(data ?? [])
+      setFavoriteIds(favoriteError ? [] : (favoriteData ?? []).map((favorite) => favorite.song_id))
+      setSavedTransposeKeys(Object.fromEntries((transposeData ?? []).map((preference) => [preference.song_id, preference.target_key])))
+      const preferenceTableMissing = transposeError?.code === '42P01' || transposeError?.code === 'PGRST205'
+      setError(favoriteError?.message ?? (preferenceTableMissing
+        ? 'Song library loaded. Apply migration 202612270049_user_song_transpositions.sql in Supabase to enable saved song keys.'
+        : transposeError?.message ?? ''))
+    } catch (loadError) {
+      if (requestId === loadSequence.current) setError(loadError instanceof Error ? loadError.message : 'Could not load your song library. Check your connection and try again.')
+    } finally {
+      if (requestId === loadSequence.current) setLoading(false)
+    }
   }, [user])
-  useEffect(() => { void load(true) }, [load])
+  useEffect(() => {
+    void load(true)
+    return () => { loadSequence.current += 1 }
+  }, [load])
   useEffect(() => {
     if (!supabase || !user?.id) return
     const client = supabase
@@ -112,10 +128,15 @@ export function SongLibraryPage() {
   async function restoreSong(song: SongSummary) {
     if (!supabase || restoringId) return
     setRestoringId(song.id); setError('')
-    const { error: restoreError } = await supabase.from('songs').update({ deleted_at: null }).eq('id', song.id).not('deleted_at', 'is', null)
-    setRestoringId('')
-    if (restoreError) setError(restoreError.message)
-    else setSongs((current) => current.map((item) => item.id === song.id ? { ...item, deleted_at: null } : item))
+    try {
+      const { error: restoreError } = await supabase.from('songs').update({ deleted_at: null }).eq('id', song.id).not('deleted_at', 'is', null)
+      if (restoreError) setError(restoreError.message)
+      else setSongs((current) => current.map((item) => item.id === song.id ? { ...item, deleted_at: null } : item))
+    } catch (restoreError) {
+      setError(restoreError instanceof Error ? restoreError.message : 'Could not restore this song. Check your connection and try again.')
+    } finally {
+      setRestoringId('')
+    }
   }
 
   return <main className="song-page"><SongTopbar><ButtonLink to="/songs/create" size="default"><Plus size={15} /> New song</ButtonLink></SongTopbar><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR SONGBOOK</p><h1>Song library</h1><p className="song-subtitle">Keep your lyrics and chords ready for the next set.</p></div><ButtonLink to="/songs/create" size="lg"><CirclePlus size={17} /> Add a song</ButtonLink></div>
@@ -198,22 +219,29 @@ export function SongEditorPage() {
     let alive = true
     async function loadSong() {
       if (!supabase || !user) { setError('Connect Supabase and sign in to edit a song.'); setLoading(false); return }
-      const [{ data: song, error: songError }, { data: songSections, error: sectionsError }] = await Promise.all([
-        supabase.from('songs').select('owner_id,organization_id,title,artist,composer,original_key,bpm,time_signature,genre,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
-        supabase.from('song_sections').select('name,position,chordpro').eq('song_id', id).order('position'),
-      ])
-      if (!alive) return
-      if (songError || sectionsError || !song) setError(songError?.message ?? sectionsError?.message ?? 'Song could not be loaded.')
-      else {
-        setOrganizationId(song.organization_id)
-        const { data: membership } = song.organization_id ? await supabase.from('organization_members').select('role').eq('organization_id', song.organization_id).eq('user_id', user.id).maybeSingle() : { data: null }
-        if (song.owner_id !== user.id && !['owner','admin','music_director'].includes(membership?.role ?? '')) setError('Only the song owner or an organization manager can edit this song.')
+      try {
+        const [{ data: song, error: songError }, { data: songSections, error: sectionsError }] = await Promise.all([
+          supabase.from('songs').select('owner_id,organization_id,title,artist,composer,original_key,bpm,time_signature,genre,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
+          supabase.from('song_sections').select('name,position,chordpro').eq('song_id', id).order('position'),
+        ])
+        if (!alive) return
+        if (songError || sectionsError || !song) setError(songError?.message ?? sectionsError?.message ?? 'Song could not be loaded.')
         else {
-          setValues({ title: song.title, artist: song.artist ?? '', composer: song.composer ?? '', originalKey: normalizeSongKey(song.original_key ?? ''), bpm: song.bpm ? String(song.bpm) : '', timeSignature: song.time_signature ?? '', genre: song.genre ?? '', description: song.description ?? '', copyrightInfo: song.copyright_info ?? '' })
-          setSections((songSections ?? []).map((section) => ({ name: section.name, chordpro: section.chordpro })))
+          setOrganizationId(song.organization_id)
+          const { data: membership, error: membershipError } = song.organization_id ? await supabase.from('organization_members').select('role').eq('organization_id', song.organization_id).eq('user_id', user.id).maybeSingle() : { data: null, error: null }
+          if (!alive) return
+          if (membershipError) setError(membershipError.message)
+          else if (song.owner_id !== user.id && !['owner','admin','music_director'].includes(membership?.role ?? '')) setError('Only the song owner or an organization manager can edit this song.')
+          else {
+            setValues({ title: song.title, artist: song.artist ?? '', composer: song.composer ?? '', originalKey: normalizeSongKey(song.original_key ?? ''), bpm: song.bpm ? String(song.bpm) : '', timeSignature: song.time_signature ?? '', genre: song.genre ?? '', description: song.description ?? '', copyrightInfo: song.copyright_info ?? '' })
+            setSections((songSections ?? []).map((section) => ({ name: section.name, chordpro: section.chordpro })))
+          }
         }
+      } catch (loadError) {
+        if (alive) setError(loadError instanceof Error ? loadError.message : 'Could not load this song. Check your connection and try again.')
+      } finally {
+        if (alive) setLoading(false)
       }
-      setLoading(false)
     }
     void loadSong()
     return () => { alive = false }
@@ -250,24 +278,30 @@ export function SongEditorPage() {
     if (malformedSection) { setError(`Check the chord brackets in “${malformedSection.name || 'unnamed section'}”.`); return }
     if (!supabase || !user) { setError('Connect Supabase and sign in before saving.'); return }
     setSaving(true)
-    const { data, error: saveError } = await supabase.rpc('save_song_with_sections', {
-      p_song_id: id ?? null,
-      p_title: parsed.data.title,
-      p_artist: parsed.data.artist,
-      p_composer: parsed.data.composer,
-      p_original_key: parsed.data.originalKey,
-      p_bpm: parsed.data.bpm,
-      p_time_signature: parsed.data.timeSignature,
-      p_genre: parsed.data.genre,
-      p_description: parsed.data.description,
-      p_copyright_info: parsed.data.copyrightInfo,
-      p_sections: sections,
-      p_organization_id: organizationId,
-    })
-    setSaving(false)
-    if (saveError) { setError(saveError.message); return }
-    if (draftKey) { try { window.localStorage.removeItem(draftKey) } catch { /* The database save already succeeded. */ } }
-    navigate(returnRoomId ? `/rooms/${returnRoomId}/playlist?${id ? 'refreshSong' : 'newSong'}=${encodeURIComponent(String(data))}` : `/songs/${data}`, { replace: true })
+    try {
+      const { data, error: saveError } = await supabase.rpc('save_song_with_sections', {
+        p_song_id: id ?? null,
+        p_title: parsed.data.title,
+        p_artist: parsed.data.artist,
+        p_composer: parsed.data.composer,
+        p_original_key: parsed.data.originalKey,
+        p_bpm: parsed.data.bpm,
+        p_time_signature: parsed.data.timeSignature,
+        p_genre: parsed.data.genre,
+        p_description: parsed.data.description,
+        p_copyright_info: parsed.data.copyrightInfo,
+        p_sections: sections,
+        p_organization_id: organizationId,
+      })
+      if (saveError) { setError(saveError.message); return }
+      if (!data) { setError('The song could not be opened after saving. Your draft is still available.'); return }
+      if (draftKey) { try { window.localStorage.removeItem(draftKey) } catch { /* The database save already succeeded. */ } }
+      navigate(returnRoomId ? `/rooms/${returnRoomId}/playlist?${id ? 'refreshSong' : 'newSong'}=${encodeURIComponent(String(data))}` : `/songs/${data}`, { replace: true })
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save this song. Your draft is still available.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
@@ -318,22 +352,26 @@ export function SongDetailPage() {
   const [canEdit, setCanEdit] = useState(false)
   const [favoritePending, setFavoritePending] = useState(false)
   const { user } = useAuth()
+  const loadSequence = useRef(0)
   const loadedTransposeSongId = useRef('')
   const savedTransposeKeyRef = useRef('')
   const transposeKeyRef = useRef('')
   const load = useCallback(async (showLoading = true) => {
+    const requestId = ++loadSequence.current
     if (!supabase) { setError('Connect Supabase to open this song.'); setLoading(false); return }
     if (showLoading) { setLoading(true); setError('') }
-    const [{ data, error: songError }, { data: sectionData, error: sectionError }, { data: favorite, error: favoriteError }, { data: transposePreference, error: transposeError }] = await Promise.all([
-      supabase.from('songs').select('id,owner_id,organization_id,title,artist,composer,original_key,bpm,genre,updated_at,time_signature,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
-      supabase.from('song_sections').select('id,name,position,chordpro').eq('song_id', id).order('position'),
-      supabase.from('song_favorites').select('song_id').eq('song_id', id).maybeSingle(),
-      supabase.from('song_transpositions').select('target_key').eq('song_id', id).maybeSingle(),
-    ])
-    if (songError || sectionError || favoriteError || !data) setError(songError?.message ?? sectionError?.message ?? favoriteError?.message ?? 'Song could not be found.')
-    else {
+    try {
+      const [{ data, error: songError }, { data: sectionData, error: sectionError }, { data: favorite, error: favoriteError }, { data: transposePreference, error: transposeError }] = await Promise.all([
+        supabase.from('songs').select('id,owner_id,organization_id,title,artist,composer,original_key,bpm,genre,updated_at,time_signature,description,copyright_info').eq('id', id).is('deleted_at', null).single(),
+        supabase.from('song_sections').select('id,name,position,chordpro').eq('song_id', id).order('position'),
+        supabase.from('song_favorites').select('song_id').eq('song_id', id).maybeSingle(),
+        supabase.from('song_transpositions').select('target_key').eq('song_id', id).maybeSingle(),
+      ])
+      if (requestId !== loadSequence.current) return
+      if (songError || sectionError || !data) { setError(songError?.message ?? sectionError?.message ?? 'Song could not be found.'); return }
       setSong(data); setSections(sectionData ?? []); setIsFavorite(Boolean(favorite))
-      const preferredKey = transposePreference?.target_key ? normalizeSongKey(transposePreference.target_key) : ''
+      const previousPreferredKey = loadedTransposeSongId.current === data.id ? savedTransposeKeyRef.current : ''
+      const preferredKey = transposeError ? previousPreferredKey : transposePreference?.target_key ? normalizeSongKey(transposePreference.target_key) : ''
       const baseKey = data.original_key ? normalizeSongKey(data.original_key) : ''
       if (loadedTransposeSongId.current !== data.id) {
         loadedTransposeSongId.current = data.id
@@ -350,11 +388,19 @@ export function SongDetailPage() {
           setTransposeKey(preferredKey || baseKey)
         }
       }
-      setTransposeMessage(transposeError ? 'Saved key preference is unavailable. Apply migration 202612270049_user_song_transpositions.sql in Supabase to save this choice.' : '')
-      const { data: membership } = data.organization_id && user ? await supabase.from('organization_members').select('role').eq('organization_id', data.organization_id).eq('user_id', user.id).maybeSingle() : { data: null }
+      const preferenceTableMissing = transposeError?.code === '42P01' || transposeError?.code === 'PGRST205'
+      setTransposeMessage(transposeError
+        ? preferenceTableMissing ? 'Saved key preferences need migration 202612270049_user_song_transpositions.sql in Supabase.' : `Could not load your saved key preference: ${transposeError.message}`
+        : '')
+      const { data: membership, error: membershipError } = data.organization_id && user ? await supabase.from('organization_members').select('role').eq('organization_id', data.organization_id).eq('user_id', user.id).maybeSingle() : { data: null, error: null }
+      if (requestId !== loadSequence.current) return
       setCanEdit(data.owner_id === user?.id || ['owner','admin','music_director'].includes(membership?.role ?? ''))
+      setError(membershipError?.message ?? favoriteError?.message ?? '')
+    } catch (loadError) {
+      if (requestId === loadSequence.current) setError(loadError instanceof Error ? loadError.message : 'Could not load this song. Check your connection and try again.')
+    } finally {
+      if (requestId === loadSequence.current) setLoading(false)
     }
-    setLoading(false)
   }, [id, user])
   useEffect(() => { void load(true) }, [load])
   useEffect(() => {
@@ -395,14 +441,20 @@ export function SongDetailPage() {
   }
 
   async function toggleFavorite() {
-    if (!supabase || !user || !song) return
+    if (!supabase || !user || !song || favoritePending) return
     setFavoritePending(true)
-    const result = isFavorite
-      ? await supabase.from('song_favorites').delete().eq('user_id', user.id).eq('song_id', song.id)
-      : await supabase.from('song_favorites').insert({ user_id: user.id, song_id: song.id })
-    setFavoritePending(false)
-    if (result.error) setError(result.error.message)
-    else setIsFavorite(!isFavorite)
+    setError('')
+    try {
+      const result = isFavorite
+        ? await supabase.from('song_favorites').delete().eq('user_id', user.id).eq('song_id', song.id)
+        : await supabase.from('song_favorites').insert({ user_id: user.id, song_id: song.id })
+      if (result.error) setError(result.error.message)
+      else setIsFavorite(!isFavorite)
+    } catch (favoriteError) {
+      setError(favoriteError instanceof Error ? favoriteError.message : 'Could not update this favorite. Check your connection and try again.')
+    } finally {
+      setFavoritePending(false)
+    }
   }
 
   async function saveSongTransposition() {
@@ -429,23 +481,28 @@ export function SongDetailPage() {
   async function duplicateSong() {
     if (!supabase || !song || duplicating) return
     setDuplicating(true); setError('')
-    const { data: newSongId, error: duplicateError } = await supabase.rpc('save_song_with_sections', {
-      p_song_id: null,
-      p_title: `${song.title} (copy)`,
-      p_artist: song.artist,
-      p_composer: song.composer,
-      p_original_key: song.original_key,
-      p_bpm: song.bpm,
-      p_time_signature: song.time_signature,
-      p_genre: song.genre,
-      p_description: song.description,
-      p_copyright_info: song.copyright_info,
-      p_sections: sections.map(({ name, chordpro }) => ({ name, chordpro })),
-      p_organization_id: null,
-    })
-    setDuplicating(false)
-    if (duplicateError || !newSongId) { setError(duplicateError?.message ?? 'Could not duplicate this song.'); return }
-    navigate(`/songs/${newSongId}`)
+    try {
+      const { data: newSongId, error: duplicateError } = await supabase.rpc('save_song_with_sections', {
+        p_song_id: null,
+        p_title: `${song.title} (copy)`,
+        p_artist: song.artist,
+        p_composer: song.composer,
+        p_original_key: song.original_key,
+        p_bpm: song.bpm,
+        p_time_signature: song.time_signature,
+        p_genre: song.genre,
+        p_description: song.description,
+        p_copyright_info: song.copyright_info,
+        p_sections: sections.map(({ name, chordpro }) => ({ name, chordpro })),
+        p_organization_id: null,
+      })
+      if (duplicateError || !newSongId) { setError(duplicateError?.message ?? 'Could not duplicate this song.'); return }
+      navigate(`/songs/${newSongId}`)
+    } catch (duplicateError) {
+      setError(duplicateError instanceof Error ? duplicateError.message : 'Could not duplicate this song. Check your connection and try again.')
+    } finally {
+      setDuplicating(false)
+    }
   }
 
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>

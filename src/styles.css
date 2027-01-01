@@ -1131,3 +1131,34 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .session-immersive-exit{left:calc(14px + env(safe-area-inset-left))}.session-immersive-setlist-toggle{right:calc(14px + env(safe-area-inset-right));color:#d7f378}.session-immersive-setlist-toggle>span{display:grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border-radius:10px;color:#11130f;background:#d7f378;font-size:10px;font-weight:700}
 .session-immersive-stage{display:grid;min-height:0;place-items:center;padding:30px 0 0}.session-immersive-stage>.current-slide{box-sizing:border-box;width:min(100%,1500px);max-height:100%;min-height:0;overflow:auto;padding:clamp(26px,5vh,72px) clamp(20px,5vw,80px);text-align:center}.session-immersive-stage>.current-slide .slide-meta{justify-content:center}.session-immersive-stage>.current-slide h1{margin:clamp(18px,3vh,32px) 0 12px;font-size:clamp(30px,5vw,68px)}.session-immersive-stage>.current-slide .slide-rule{margin:clamp(14px,2vh,24px) 0}.session-immersive-stage>.current-slide .chordpro-preview{font-size:clamp(18px,min(3vw,5vh),48px);line-height:1.55}.session-immersive-stage>.current-slide .chordpro-line{justify-content:center;min-height:1.65em;white-space:normal}.session-immersive-stage>.current-slide .chordpro-segment{align-items:center;white-space:pre-wrap}.session-immersive-controls{display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.5vw,18px);padding:10px;border:1px solid #ffffff18;border-radius:12px;background:#171a15eF}.session-immersive-controls .round-control{width:48px;height:48px}.session-immersive-controls .button{min-height:46px;padding:0 18px;font-size:13px}.session-immersive-controls .end-control{margin-left:clamp(4px,2vw,24px);color:#e59b8e}.session-immersive-backdrop{position:fixed;inset:0;z-index:4;border:0;background:#050704a8}.session-immersive-setlist{position:fixed;top:0;right:0;bottom:0;z-index:5;box-sizing:border-box;width:min(390px,88vw);overflow-y:auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));border-left:1px solid #ffffff1c;background:#151712;box-shadow:-20px 0 60px #0008;overscroll-behavior:contain}.session-immersive-setlist>header{position:sticky;top:calc(-18px - env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;margin:-18px -16px 10px;padding:calc(18px + env(safe-area-inset-top)) 16px 13px;border-bottom:1px solid #ffffff16;background:#151712}.session-immersive-setlist>header>b{font-size:16px}.session-immersive-setlist>header>button{display:grid;place-items:center;width:38px;height:38px;border:1px solid #ffffff1b;border-radius:9px;color:#e5e7dc;background:#20231d}.session-immersive-setlist ol{display:grid;gap:5px;margin:0;padding:0;list-style:none}.session-immersive-setlist li{padding:5px;border:1px solid transparent;border-radius:8px}.session-immersive-setlist li.is-current{border-color:#d7f37840;background:#d7f3780a}.session-immersive-setlist li>button{display:flex;align-items:center;gap:11px;width:100%;min-height:54px;padding:7px;border:0;color:#e7e9df;background:transparent;text-align:left}.session-immersive-setlist li>button>span:first-child{color:#a8ce63;font:12px ui-monospace,monospace}.session-immersive-setlist li>button>span:last-child{display:grid;gap:5px;min-width:0}.session-immersive-setlist li b{font-size:14px}.session-immersive-setlist li small{color:#96998d;font-size:11px}.session-immersive-setlist li>div{display:grid;gap:3px;margin-left:36px;padding-left:10px;border-left:1px solid #d7f37848}.session-immersive-setlist li>div>button{padding:8px;border:0;color:#aeb0a5;background:transparent;text-align:left}.session-immersive-setlist li>div>button.is-active{color:#d7f378}
 @media(max-width:650px){.session-immersive{gap:8px;padding:calc(58px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom))}.session-immersive-stage{padding:0}.session-immersive-stage>.current-slide{padding:20px 12px}.session-immersive-stage>.current-slide h1{font-size:clamp(27px,7vw,42px)}.session-immersive-stage>.current-slide .chordpro-preview{font-size:clamp(16px,4.4vw,26px);line-height:1.45}.session-immersive-controls{gap:6px;padding:7px}.session-immersive-controls .round-control{width:42px;height:42px;flex:0 0 42px}.session-immersive-controls .button{min-height:42px;padding:0 10px;font-size:11px}.session-immersive-controls .end-control{margin-left:0}.session-immersive-exit,.session-immersive-setlist-toggle{top:calc(8px + env(safe-area-inset-top));min-height:40px}}
+
+/* Compact live-session lyrics on tablet and laptop landscape only. */
+@media (orientation:landscape) and (min-width:701px){
+  .session-page .session-stage{min-height:0}
+  .session-page .host-preview{min-height:0;padding:clamp(8px,1.25vh,16px) 0}
+  .session-page .session-stage>.host-preview>.current-slide{
+    box-sizing:border-box;
+    width:100%;
+    max-width:none;
+    min-height:0;
+    max-height:calc(100dvh - 250px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:clamp(18px,2vw,30px) clamp(20px,2.4vw,38px);
+    scrollbar-width:thin;
+    scrollbar-color:#ffffff2b transparent;
+  }
+  .session-page .session-stage>.host-preview>.current-slide h1{margin:clamp(12px,1.5vh,20px) 0 7px}
+  .session-page .session-stage>.host-preview>.current-slide .slide-song-meta{gap:8px}
+  .session-page .session-stage>.host-preview>.current-slide .slide-rule{margin:clamp(10px,1.3vh,16px) 0}
+  .session-page .session-stage>.host-preview>.current-slide .chordpro-preview{font-size:clamp(15px,1.35vw,21px);line-height:1.42}
+  .session-page .session-stage>.host-preview>.current-slide .chordpro-line{min-height:2.35em}
+  .session-page .session-stage>.host-preview>.current-slide .chordpro-chord{min-height:1.15em;line-height:1.15}
+  .session-page .session-stage>.host-preview>.current-slide .chordpro-lyric{min-height:1.15em}
+}
+
+@media (orientation:landscape) and (min-width:701px) and (max-width:1100px){
+  .session-page .session-stage>.host-preview>.current-slide{max-height:calc(100dvh - 230px);padding:18px}
+  .session-page .session-stage>.host-preview>.current-slide h1{font-size:clamp(25px,2.7vw,34px)}
+  .session-page .session-stage>.host-preview>.current-slide .chordpro-preview{font-size:clamp(14px,1.45vw,17px)}
+}

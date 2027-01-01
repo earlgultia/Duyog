@@ -496,3 +496,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 264 live-session preview cleanup: removed the upcoming-slide card and its unused rendering logic/styles so the host view focuses on the current slide and leaves more room for navigation controls.
 
 - [x] Phase 265 host full-screen controls: added a header-free full-screen session overlay with current lyrics/chords, previous/pause/next/stop controls, an exit action, and an in-view set list with direct song/section navigation.
+
+- [x] Phase 266 tablet/laptop landscape layout: added isolated landscape breakpoints above 700px for landing/auth, workspace, song editing, rooms, organizations, settings, sessions, projector, and admin layouts; tablet and laptop widths receive tailored content grids and spacing without activating on mobile widths.

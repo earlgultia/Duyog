@@ -1215,6 +1215,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .session-immersive-stage>.current-slide>.slide-meta{position:absolute;top:14px;right:16px;left:16px;display:flex;align-items:center;justify-content:space-between;text-align:left}
   .session-immersive-stage>.current-slide>h1{margin:12px 0 8px;text-align:center}
   .session-immersive-stage>.current-slide>.slide-rule{margin:10px 0 8px}
-  .session-immersive-stage>.current-slide>.chordpro-preview>.chordpro-label-line{width:100%;margin:0 0 8px 12px;text-align:left}
+  .session-immersive-stage>.current-slide>.chordpro-preview>.chordpro-label-line{box-sizing:border-box;align-self:stretch;justify-content:flex-start;width:100%;margin:0 0 8px;padding-left:12px;text-align:left}
   .session-immersive-stage>.current-slide>.chordpro-preview .chordpro-line{min-height:1.4em}
 }

@@ -1155,6 +1155,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .session-page .session-stage>.host-preview>.current-slide .chordpro-line{min-height:2.35em}
   .session-page .session-stage>.host-preview>.current-slide .chordpro-chord{min-height:1.15em;line-height:1.15}
   .session-page .session-stage>.host-preview>.current-slide .chordpro-lyric{min-height:1.15em}
+  .session-page .session-stage>.host-preview>.current-slide>.chordpro-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;column-gap:clamp(16px,2.4vw,34px);row-gap:clamp(5px,.9vh,10px)}
+  .session-page .session-stage>.host-preview>.current-slide .chordpro-line{display:flex;align-items:flex-end;flex-wrap:wrap;min-width:0;white-space:normal}
 
   .member-display-page{display:flex;height:100dvh;min-height:0;flex-direction:column;overflow:hidden}
   .member-display-top{flex:0 0 58px}
@@ -1165,11 +1167,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .member-display-content>.current-slide>h1{margin:clamp(10px,1.5vh,18px) 0 8px;font-size:clamp(28px,min(3.8vw,5.3vh),58px)}
   .member-display-content>.current-slide>.slide-rule{margin:clamp(10px,1.3vh,16px) 0}
   .member-display-content>.current-slide>.chordpro-preview{font-size:min(var(--member-font-size,28px),var(--projector-lyrics-size,28px));line-height:1.25}
+  .member-display-content>.current-slide>.chordpro-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;column-gap:clamp(18px,3vw,48px);row-gap:clamp(5px,.9vh,10px)}
+  .member-display-content>.current-slide .chordpro-line{display:flex;align-items:flex-end;flex-wrap:wrap;min-width:0;white-space:normal}
   .member-display-content>.current-slide .chordpro-line{min-height:1.28em}
   .member-display-content>.current-slide .chordpro-chord{min-height:1.12em;line-height:1.12}
   .member-display-content>.current-slide .chordpro-lyric{min-height:1.12em}
   .member-slide-details{flex:0 0 auto;margin-top:8px}
   .member-display-footer{flex:0 0 auto;margin-top:10px;padding-top:8px}
+  .private-note-panel{box-sizing:border-box;grid-template-columns:minmax(120px,.55fr) minmax(180px,1fr) auto;align-items:center;flex:0 0 auto;margin-top:6px;padding:7px 10px;gap:8px}
+  .private-note-panel>div span{display:none}
+  .private-note-panel textarea{box-sizing:border-box;height:36px;min-height:36px;padding:6px 8px;resize:none}
+  .private-note-panel footer{justify-content:flex-end}
 }
 
 @media (orientation:landscape) and (min-width:701px) and (max-width:1100px){

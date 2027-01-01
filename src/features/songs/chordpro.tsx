@@ -96,7 +96,15 @@ export function isChordProValid(text: string) {
 
 function isChordOnlyLine(line: string) {
   const trimmed = line.trim()
-  return Boolean(trimmed) && (isStandaloneChordLine(line) || /^(?:\s*\[[^\]]+\]\s*)+$/.test(line))
+  if (!trimmed) return false
+  if (isStandaloneChordLine(line)) return true
+  const bracketChords = [...line.matchAll(/\[([^\]]+)\]/g)]
+  return bracketChords.length > 0 && line.replace(/\[[^\]]+\]|\s/g, '') === '' && bracketChords.every((match) => isChordSymbol(match[1] ?? ''))
+}
+
+function isSectionLabelLine(line: string) {
+  const match = line.trim().match(/^\[([^\]]+)\]$/)
+  return Boolean(match && !isChordSymbol(match[1] ?? ''))
 }
 
 export function countChordProVisualRows(text: string, pairStandaloneChords = false) {
@@ -130,7 +138,11 @@ export function ChordProPreview({ text, showChords = true, transpose = 0, prefer
       lineIndex += 1
       continue
     }
-    renderedLines.push(isStandaloneChordLine(line)
+    renderedLines.push(isSectionLabelLine(line)
+      ? <div className="chordpro-line chordpro-label-line" key={`label-${lineIndex}`}><span className="chordpro-chord">{line.trim().slice(1, -1)}</span></div>
+      : !line.trim()
+        ? <div className="chordpro-line chordpro-blank-line" key={`blank-${lineIndex}`}>&nbsp;</div>
+        : isStandaloneChordLine(line)
       ? showChords && <div className="chordpro-line chordpro-standalone-line" key={`line-${lineIndex}`}>{renderChordLine(line, `line-${lineIndex}`)}</div>
       : <div className="chordpro-line" key={`line-${lineIndex}`}>
         {parseChordProLine(line).map((segment, segmentIndex) => <span className="chordpro-segment" key={`segment-${segmentIndex}`}>

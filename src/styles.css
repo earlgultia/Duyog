@@ -1188,6 +1188,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .chordpro-paired-chords .chordpro-chord{margin-inline:-.24em}
   .chordpro-paired-chords{min-height:1.12em;line-height:1.12}
   .chordpro-paired-lyrics{min-height:1.2em;line-height:1.2}
+  .member-display-content .chordpro-label-line,.member-display-content .chordpro-blank-line,.session-page .chordpro-label-line,.session-page .chordpro-blank-line{grid-column:1/-1}
+  .member-display-content .chordpro-blank-line,.session-page .chordpro-blank-line{min-height:.5em;line-height:.5}
 }
 
 @media (orientation:landscape) and (min-width:701px) and (max-width:1100px){

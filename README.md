@@ -492,3 +492,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 262 projector lyric composition: projector slides now center the song title and lyric block in the usable canvas, center each chord/lyric line together, and scale spacing and typography for short, tall, and mobile displays.
 
 - [x] Phase 263 live-session mobile header separation: projector and set-list actions now stay in a contained wrapping row with explicit spacing before the slide preview, preventing the actions from colliding visually with the song card on narrow screens.
+
+- [x] Phase 264 live-session preview cleanup: removed the upcoming-slide card and its unused rendering logic/styles so the host view focuses on the current slide and leaves more room for navigation controls.

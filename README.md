@@ -486,3 +486,9 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 259 organization logo upload RLS repair: added an idempotent Supabase migration that rebuilds the organization logo bucket and owner/manager storage policies; upload exceptions now clear the spinner and point to the exact migration when Supabase reports an RLS/storage setup error.
 
 - [x] Phase 260 music equalizer loading feedback: the shared loading indicator now uses staggered Praisely equalizer bars across page loads and pending actions, with a static rendering for reduced-motion preferences.
+
+- [x] Phase 261 mobile live set-list access: hosts and members can open the live session set list from the session heading in a phone-sized bottom sheet, with a sticky heading, backdrop and Escape dismissal; desktop retains its sidebar layout.
+
+- [x] Phase 262 projector lyric composition: projector slides now center the song title and lyric block in the usable canvas, center each chord/lyric line together, and scale spacing and typography for short, tall, and mobile displays.
+
+- [x] Phase 263 live-session mobile header separation: projector and set-list actions now stay in a contained wrapping row with explicit spacing before the slide preview, preventing the actions from colliding visually with the song card on narrow screens.

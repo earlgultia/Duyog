@@ -610,6 +610,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media(max-width:600px){.song-transpose-panel{align-items:stretch;flex-wrap:wrap;gap:9px;margin-top:16px;padding:12px}.song-transpose-panel>label{width:100%}.song-transpose-panel select{width:100%;min-height:42px;font-size:16px}.song-transpose-panel>p{flex-basis:100%;font-size:10px}.song-transpose-panel>.button{min-height:38px}}
 .chordpro-standalone-line{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .chordpro-standalone-space{white-space:pre-wrap}
+.chordpro-paired-line{display:contents}
 .chordpro-preview .chordpro-chord{box-sizing:border-box;display:inline-flex;flex:0 0 auto;width:max-content;max-width:max-content;align-self:flex-start;padding:.04em .24em;white-space:nowrap}
 .song-transpose-message{flex-basis:100%;color:#c6e6a4;font-size:9px;line-height:1.45}
 
@@ -1182,6 +1183,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .private-note-panel>div span{display:none}
   .private-note-panel textarea{box-sizing:border-box;height:36px;min-height:36px;padding:6px 8px;resize:none}
   .private-note-panel footer{justify-content:flex-end}
+  .chordpro-paired-line{display:grid;grid-template-rows:auto auto;align-content:start;min-width:0;break-inside:avoid}
+  .chordpro-paired-chords,.chordpro-paired-lyrics{display:block;min-width:0;width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+  .chordpro-paired-chords .chordpro-chord{margin-inline:-.24em}
+  .chordpro-paired-chords{min-height:1.12em;line-height:1.12}
+  .chordpro-paired-lyrics{min-height:1.2em;line-height:1.2}
 }
 
 @media (orientation:landscape) and (min-width:701px) and (max-width:1100px){

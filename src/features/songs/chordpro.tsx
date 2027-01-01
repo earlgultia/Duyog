@@ -94,16 +94,50 @@ export function isChordProValid(text: string) {
   return !insideChord
 }
 
-export function ChordProPreview({ text, showChords = true, transpose = 0, preferFlats }: { text: string; showChords?: boolean; transpose?: number; preferFlats?: boolean }) {
-  const lines = text.split('\n')
-  return <div className={`chordpro-preview ${showChords ? '' : 'lyrics-only'}`}>
-    {lines.map((line, lineIndex) => isStandaloneChordLine(line)
-      ? showChords && <div className="chordpro-line chordpro-standalone-line" key={`line-${lineIndex}`}>{line.replace(/\r$/, '').split(/(\s+)/).filter(Boolean).map((part, partIndex) => isChordSymbol(part) ? <span className="chordpro-chord" key={`chord-${partIndex}`}>{transposeChord(part, transpose, transpose ? preferFlats : undefined)}</span> : <span className="chordpro-standalone-space" key={`space-${partIndex}`}>{part}</span>)}</div>
+function isChordOnlyLine(line: string) {
+  const trimmed = line.trim()
+  return Boolean(trimmed) && (isStandaloneChordLine(line) || /^(?:\s*\[[^\]]+\]\s*)+$/.test(line))
+}
+
+export function countChordProVisualRows(text: string, pairStandaloneChords = false) {
+  const lines = text.split(/\r?\n/)
+  let count = 0
+  for (let index = 0; index < lines.length; index += 1) {
+    if (pairStandaloneChords && isChordOnlyLine(lines[index] ?? '') && (lines[index + 1] ?? '').trim() && !isChordOnlyLine(lines[index + 1] ?? '')) index += 1
+    count += 1
+  }
+  return Math.max(1, count)
+}
+
+export function ChordProPreview({ text, showChords = true, transpose = 0, preferFlats, pairStandaloneChords = false }: { text: string; showChords?: boolean; transpose?: number; preferFlats?: boolean; pairStandaloneChords?: boolean }) {
+  const lines = text.split(/\r?\n/)
+  const renderChordLine = (line: string, key: string) => {
+    if (isStandaloneChordLine(line)) return line.replace(/\r$/, '').split(/(\s+)/).filter(Boolean).map((part, partIndex) => isChordSymbol(part) ? <span className="chordpro-chord" key={`${key}-chord-${partIndex}`}>{transposeChord(part, transpose, transpose ? preferFlats : undefined)}</span> : <span className="chordpro-standalone-space" key={`${key}-space-${partIndex}`}>{part}</span>)
+    return line.split(/(\[[^\]]+\])/g).map((part, partIndex) => {
+      const chord = part.match(/^\[([^\]]+)\]$/)?.[1]
+      return chord ? <span className="chordpro-chord" key={`${key}-chord-${partIndex}`}>{transposeChord(chord.trim(), transpose, transpose ? preferFlats : undefined)}</span> : <span className="chordpro-standalone-space" key={`${key}-space-${partIndex}`}>{part}</span>
+    })
+  }
+  const renderedLines = []
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex] ?? ''
+    const lyricLine = lines[lineIndex + 1]
+    if (showChords && pairStandaloneChords && isChordOnlyLine(line) && lyricLine?.trim() && !isChordOnlyLine(lyricLine)) {
+      renderedLines.push(<div className="chordpro-paired-line" key={`pair-${lineIndex}`}>
+        <div className="chordpro-line chordpro-paired-chords">{renderChordLine(line, `pair-${lineIndex}`)}</div>
+        <div className="chordpro-line chordpro-paired-lyrics">{lyricLine}</div>
+      </div>)
+      lineIndex += 1
+      continue
+    }
+    renderedLines.push(isStandaloneChordLine(line)
+      ? showChords && <div className="chordpro-line chordpro-standalone-line" key={`line-${lineIndex}`}>{renderChordLine(line, `line-${lineIndex}`)}</div>
       : <div className="chordpro-line" key={`line-${lineIndex}`}>
         {parseChordProLine(line).map((segment, segmentIndex) => <span className="chordpro-segment" key={`segment-${segmentIndex}`}>
           {showChords && segment.chord && <span className="chordpro-chord">{transposeChord(segment.chord, transpose, transpose ? preferFlats : undefined)}</span>}
           <span className="chordpro-lyric">{segment.text || '\u00a0'}</span>
         </span>)}
-      </div>)}
-  </div>
+      </div>)
+  }
+  return <div className={`chordpro-preview ${showChords ? '' : 'lyrics-only'}`}>{renderedLines}</div>
 }

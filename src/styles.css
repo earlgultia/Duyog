@@ -1209,3 +1209,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .projector-content>.current-slide .chordpro-line{min-height:1.22em}
   .projector-content>footer{font-size:clamp(8px,.75vw,11px)}
 }
+
+@media(max-width:760px){
+  .session-immersive-stage>.current-slide{position:relative;padding-top:52px}
+  .session-immersive-stage>.current-slide>.slide-meta{position:absolute;top:14px;right:16px;left:16px;display:flex;align-items:center;justify-content:space-between;text-align:left}
+}

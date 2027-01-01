@@ -494,3 +494,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 263 live-session mobile header separation: projector and set-list actions now stay in a contained wrapping row with explicit spacing before the slide preview, preventing the actions from colliding visually with the song card on narrow screens.
 
 - [x] Phase 264 live-session preview cleanup: removed the upcoming-slide card and its unused rendering logic/styles so the host view focuses on the current slide and leaves more room for navigation controls.
+
+- [x] Phase 265 host full-screen controls: added a header-free full-screen session overlay with current lyrics/chords, previous/pause/next/stop controls, an exit action, and an in-view set list with direct song/section navigation.

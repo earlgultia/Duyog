@@ -519,7 +519,7 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
 }
 
 function CurrentSlide({ song, section, index, total, showArtist = true, showKey = true, showChords = true, transpose = 0 }: { song: SessionSong | null; section: SlideSection; index: number; total: number; showArtist?: boolean; showKey?: boolean; showChords?: boolean; transpose?: number }) {
-  const projectorLyrics = !showArtist && !showKey && !showChords
+  const projectorLyrics = !showArtist && !showKey
   const lineCount = Math.max(1, section.chordpro.split(/\r?\n/).length)
   const [projectorLyricsSize, setProjectorLyricsSize] = useState<number | null>(null)
   useEffect(() => {

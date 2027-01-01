@@ -1162,3 +1162,14 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .session-page .session-stage>.host-preview>.current-slide h1{font-size:clamp(25px,2.7vw,34px)}
   .session-page .session-stage>.host-preview>.current-slide .chordpro-preview{font-size:clamp(14px,1.45vw,17px)}
 }
+
+/* Keep the projector display on one landscape viewport and fit its current lyrics. */
+@media (orientation:landscape) and (min-width:701px){
+  .projector-page{height:100dvh;min-height:0;overflow:hidden}
+  .projector-content{flex:1 1 0;min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr) auto;gap:clamp(5px,1vh,12px)}
+  .projector-content>.current-slide{height:100%;max-height:none;min-height:0;overflow:hidden;padding:clamp(12px,2vh,22px) clamp(20px,3.2vw,52px)}
+  .projector-content>.current-slide>h1{margin:clamp(10px,1.6vh,18px) 0 10px;font-size:clamp(24px,min(4vw,5.5vh),58px)}
+  .projector-content>.current-slide>.chordpro-preview{gap:clamp(2px,.45vh,5px);font-size:var(--projector-lyrics-size,clamp(16px,min(2.8vw,4vh),38px));line-height:1.2}
+  .projector-content>.current-slide .chordpro-line{min-height:1.22em}
+  .projector-content>footer{font-size:clamp(8px,.75vw,11px)}
+}

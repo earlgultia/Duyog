@@ -519,7 +519,18 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
 }
 
 function CurrentSlide({ song, section, index, total, showArtist = true, showKey = true, showChords = true, transpose = 0 }: { song: SessionSong | null; section: SlideSection; index: number; total: number; showArtist?: boolean; showKey?: boolean; showChords?: boolean; transpose?: number }) {
-  return <article className="current-slide"><div className="slide-meta"><span>{section.name}</span><span>{String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</span></div><h1>{song?.snapshot.title ?? 'Waiting for a song'}</h1>{(showArtist || showKey) && <div className="slide-song-meta">{showArtist && (song?.snapshot.artist || 'Song artist')}{showKey && song ? <span className={song.snapshot.original_key ? undefined : "slide-key-missing"}>{song.snapshot.original_key ? <>SET KEY <b>{song.snapshot.original_key}</b></> : "KEY NOT SET"}</span> : null}{showArtist && song?.snapshot.bpm ? <span>{song.snapshot.bpm} BPM</span> : null}</div>}<div className="slide-rule" />{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} transpose={transpose} /> : <div className="slide-instrumental"><Music2 size={18} /> Instrumental section</div>}</article>
+  const projectorLyrics = !showArtist && !showKey && !showChords
+  const lineCount = Math.max(1, section.chordpro.split(/\r?\n/).length)
+  const [projectorLyricsSize, setProjectorLyricsSize] = useState<number | null>(null)
+  useEffect(() => {
+    if (!projectorLyrics) return
+    const updateSize = () => setProjectorLyricsSize(Math.min(42, Math.max(14, (window.innerHeight - 205) / (lineCount * 1.32))))
+    updateSize()
+    window.addEventListener('resize', updateSize)
+    return () => window.removeEventListener('resize', updateSize)
+  }, [lineCount, projectorLyrics])
+  const projectorStyle = projectorLyricsSize === null ? undefined : { '--projector-lyrics-size': `${projectorLyricsSize}px` } as CSSProperties
+  return <article className="current-slide" style={projectorStyle}><div className="slide-meta"><span>{section.name}</span><span>{String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</span></div><h1>{song?.snapshot.title ?? 'Waiting for a song'}</h1>{(showArtist || showKey) && <div className="slide-song-meta">{showArtist && (song?.snapshot.artist || 'Song artist')}{showKey && song ? <span className={song.snapshot.original_key ? undefined : "slide-key-missing"}>{song.snapshot.original_key ? <>SET KEY <b>{song.snapshot.original_key}</b></> : "KEY NOT SET"}</span> : null}{showArtist && song?.snapshot.bpm ? <span>{song.snapshot.bpm} BPM</span> : null}</div>}<div className="slide-rule" />{section.chordpro ? <ChordProPreview text={section.chordpro} showChords={showChords} transpose={transpose} /> : <div className="slide-instrumental"><Music2 size={18} /> Instrumental section</div>}</article>
 }
 
 function SessionPrintSheet({ bundle }: { bundle: SessionBundle }) {

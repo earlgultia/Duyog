@@ -1073,6 +1073,22 @@ button, a { -webkit-tap-highlight-color: transparent; }
 }
 @media (orientation:landscape) and (min-width:701px) and (max-width:760px){.mobile-bottom-nav{display:none!important}.dashboard-content{padding-bottom:36px}}
 
+/* The shared route navigation is rendered by MobileBottomNav at the app root.
+   Give that same component a landscape dock instead of hiding it above phone widths. */
+@media (orientation:landscape) and (min-width:701px){
+  .mobile-bottom-nav{position:fixed!important;z-index:120;right:50%;bottom:clamp(12px,2vh,24px);left:auto;display:flex!important;align-items:stretch;justify-content:center;gap:clamp(4px,.7vw,10px);width:max-content;max-width:calc(100vw - 32px);height:auto!important;padding:7px 10px!important;border:1px solid #ffffff20;border-radius:14px;background:#171a15f2;box-shadow:0 12px 38px #0009;backdrop-filter:blur(16px);transform:translateX(50%)}
+  .mobile-bottom-nav>a{display:flex;flex:0 1 auto;align-items:center;justify-content:center;flex-direction:row;gap:8px;min-width:clamp(104px,11vw,150px);min-height:42px;padding:0 12px;border:1px solid transparent;border-radius:9px;color:#a6a99d;font-size:clamp(10px,.85vw,12px);font-weight:550;white-space:nowrap}
+  .mobile-bottom-nav>a.active{border-color:#d7f37838;color:#d7f378;background:#d7f3780d}
+  .mobile-bottom-nav>a.active::before{display:none}
+  .mobile-bottom-nav>a svg{flex:0 0 auto;width:17px;height:17px}
+  .mobile-bottom-nav>a:focus-visible{outline:2px solid #d7f378;outline-offset:2px}
+  .dashboard-content,.song-content{padding-bottom:110px}
+  .session-page .session-host-layout{padding-bottom:78px}
+  .session-page .session-stage>.host-control-bar{bottom:80px}
+  .session-immersive{z-index:1000}
+  body:has(.projector-page) .mobile-bottom-nav{display:none!important}
+}
+
 .music-equalizer{display:inline-flex;flex:0 0 auto;align-items:flex-end;justify-content:center;gap:2px;width:calc(var(--music-equalizer-size,16px)*.78);height:var(--music-equalizer-size,16px);color:var(--lime,#d7f378);vertical-align:middle}.music-equalizer i{display:block;flex:1 1 0;min-width:1px;max-width:3px;height:100%;border-radius:2px;background:currentColor;transform:scaleY(.3);transform-origin:bottom;animation:music-equalizer-bounce .72s ease-in-out infinite alternate}.music-equalizer i:nth-child(2){animation-delay:-.48s}.music-equalizer i:nth-child(3){animation-delay:-.18s}.music-equalizer i:nth-child(4){animation-delay:-.61s}.music-equalizer i:nth-child(5){animation-delay:-.33s}.music-equalizer.spin{animation:none}@keyframes music-equalizer-bounce{0%{transform:scaleY(.22);opacity:.6}100%{transform:scaleY(.95);opacity:1}}@media(prefers-reduced-motion:reduce){.music-equalizer i{animation:none;transform:scaleY(.56)}}
 
 .mobile-set-list-trigger,.session-setlist-close,.session-setlist-backdrop{display:none}

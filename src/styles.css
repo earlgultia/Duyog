@@ -1247,11 +1247,12 @@ button, a { -webkit-tap-highlight-color: transparent; }
 /* Live worship cues: compact host controls and an inline member notification. */
 .host-stage-actions{position:relative;overflow:visible}
 .live-cue-controller{position:relative;z-index:30;flex:0 0 auto}
+.live-cue-portal{position:fixed;inset:0;z-index:2147483005;pointer-events:none}
 .live-cue-trigger{display:inline-flex;min-height:38px;align-items:center;justify-content:center;gap:7px;padding:0 11px;border:1px solid #c8e97745;border-radius:9px;color:#d9f78b;background:#c8e9770b;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .live-cue-trigger:hover,.live-cue-trigger:focus-visible{border-color:#d9f78b;color:#efffc1;background:#d9f78b14;outline:0}
 .live-cue-trigger>b{display:grid;min-width:18px;height:18px;place-items:center;padding:0 4px;border-radius:999px;background:#d9f78b;color:#11140d;font-size:10px}
 .live-cue-trigger>small{color:#d7bd70;font-size:9px}
-.live-cue-panel{position:absolute;top:calc(100% + 9px);right:0;z-index:60;box-sizing:border-box;width:min(510px,calc(100vw - 24px));max-height:min(76dvh,760px);overflow:auto;padding:17px;border:1px solid #d9f78b35;border-radius:16px;background:#141711f7;box-shadow:0 22px 70px #000a;backdrop-filter:blur(18px);overscroll-behavior:contain}
+.live-cue-panel{position:fixed;top:calc(68px + env(safe-area-inset-top));right:16px;z-index:1;box-sizing:border-box;width:min(510px,calc(100vw - 32px));max-height:calc(100dvh - 88px - env(safe-area-inset-top));overflow:auto;padding:17px;border:1px solid #d9f78b35;border-radius:16px;background:#141711f7;box-shadow:0 22px 70px #000a;backdrop-filter:blur(18px);overscroll-behavior:contain;pointer-events:auto}
 .live-cue-panel-heading{display:flex;justify-content:space-between;gap:14px;margin-bottom:14px}
 .live-cue-panel-heading .eyebrow{margin:0 0 5px;color:#cbd78a;font-size:9px;letter-spacing:.13em}
 .live-cue-panel-heading h2{margin:0;color:#f0f1e9;font-size:20px;line-height:1.15}
@@ -1333,7 +1334,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .member-live-cue-history button{min-height:34px;padding:0 8px;border:1px solid #d9f78b38;border-radius:7px;background:#d9f78b0b;color:#d9f78b;font:inherit;font-size:9px}
 .cue-priority-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#d9f78b}.cue-priority-dot.priority-important{background:#dfbd4c}.cue-priority-dot.priority-critical{background:#e47b69}
 @media(max-width:760px){
-  .live-cue-panel{position:fixed;top:auto;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));left:10px;width:auto;max-height:min(82dvh,760px);padding:14px;border-radius:16px}
+  .live-cue-panel{top:auto;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));left:10px;width:auto;max-height:min(82dvh,760px);padding:14px;border-radius:16px}
   .live-cue-trigger{min-height:40px}
   .live-cue-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .live-cue-quick>button:first-child{min-height:48px;padding:7px}

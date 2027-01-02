@@ -246,6 +246,38 @@ export function SongEditorPage() {
 
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
+    const restoreLatestDraft = () => {
+      try {
+        const rawDraft = window.localStorage.getItem(draftKey)
+        if (!rawDraft) return
+        const draft = JSON.parse(rawDraft) as { values?: Record<string, unknown>; sections?: unknown; organizationId?: unknown }
+        if (!draft.values || typeof draft.values !== 'object' || !Array.isArray(draft.sections)) return
+        const restoredValues = { ...draftSnapshot.current.values, ...draft.values } as typeof values
+        const restoredSections = draft.sections.filter((section): section is SectionDraft => Boolean(section && typeof section === 'object' && 'name' in section && typeof section.name === 'string' && 'chordpro' in section && typeof section.chordpro === 'string'))
+        if (!restoredSections.length) return
+        const restoredOrganizationId = typeof draft.organizationId === 'string' ? draft.organizationId : draftSnapshot.current.organizationId
+        draftSnapshot.current = { values: restoredValues, sections: restoredSections, organizationId: restoredOrganizationId }
+        setValues(restoredValues)
+        setSections(restoredSections)
+        setOrganizationId(restoredOrganizationId)
+        setDraftSaved(true)
+      } catch {
+        // Keep the current editor state if local storage is temporarily unavailable.
+      }
+    }
+    const restoreWhenVisible = () => { if (document.visibilityState === 'visible') restoreLatestDraft() }
+    window.addEventListener('focus', restoreLatestDraft)
+    window.addEventListener('pageshow', restoreLatestDraft)
+    document.addEventListener('visibilitychange', restoreWhenVisible)
+    return () => {
+      window.removeEventListener('focus', restoreLatestDraft)
+      window.removeEventListener('pageshow', restoreLatestDraft)
+      document.removeEventListener('visibilitychange', restoreWhenVisible)
+    }
+  }, [authLoading, draftKey, draftReady, loading, user])
+
+  useEffect(() => {
+    if (authLoading || loading || !user || !draftKey || !draftReady) return
     const flushDraft = () => {
       persistDraftNow(draftSnapshot.current)
     }

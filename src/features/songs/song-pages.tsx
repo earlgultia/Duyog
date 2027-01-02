@@ -195,6 +195,12 @@ export function SongEditorPage() {
   const draftSnapshot = useRef({ values, sections, organizationId })
   draftSnapshot.current = { values, sections, organizationId }
 
+  function keepLastSectionVisible() {
+    window.setTimeout(() => {
+      document.querySelector('.song-editor-form .section-editor-card:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 120)
+  }
+
   const draftKey = user ? `praisely:song-draft:${user.id}:${id ?? 'new'}` : null
   const sessionDraftKey = user ? `praisely:song-draft-session:${user.id}:${id ?? 'new'}` : null
   const legacyDraftKey = user ? `duyog:song-draft:${user.id}:${id ?? 'new'}` : null
@@ -234,10 +240,12 @@ export function SongEditorPage() {
     }
   }
   function updateSections(update: (current: SectionDraft[]) => SectionDraft[]) {
-    const nextSections = update(draftSnapshot.current.sections)
+    const currentSections = draftSnapshot.current.sections
+    const nextSections = update(currentSections)
     draftSnapshot.current = { ...draftSnapshot.current, sections: nextSections }
     setSections(nextSections)
     persistDraftNow(draftSnapshot.current)
+    if (nextSections.length > currentSections.length) keepLastSectionVisible()
   }
   function captureSectionInput(form: HTMLFormElement) {
     const nextSections = Array.from(form.querySelectorAll<HTMLElement>('.section-editor-card')).map((card, index) => ({
@@ -248,6 +256,11 @@ export function SongEditorPage() {
     const nextSnapshot = { ...draftSnapshot.current, sections: nextSections }
     draftSnapshot.current = nextSnapshot
     persistDraftNow(nextSnapshot)
+  }
+  function flushVisibleEditor() {
+    const form = document.querySelector<HTMLFormElement>('.song-editor-form')
+    if (form) captureSectionInput(form)
+    else persistDraftNow(draftSnapshot.current)
   }
   useEffect(() => {
     const captureInput = (event: Event) => {
@@ -303,6 +316,7 @@ export function SongEditorPage() {
         setSections(restoredSections)
         setOrganizationId(restoredOrganizationId)
         setDraftSaved(true)
+        keepLastSectionVisible()
       } catch {
         // Keep the current editor state if local storage is temporarily unavailable.
       }
@@ -320,21 +334,23 @@ export function SongEditorPage() {
 
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
-    const flushDraft = () => {
-      persistDraftNow(draftSnapshot.current)
-    }
-    const timeout = window.setTimeout(flushDraft, 120)
+    const flushDraft = () => flushVisibleEditor()
+    const timeout = window.setTimeout(flushDraft, 80)
     const flushWhenLeaving = () => {
       window.clearTimeout(timeout)
       flushDraft()
     }
     const flushWhenHidden = () => { if (document.visibilityState === 'hidden') flushDraft() }
     window.addEventListener('pagehide', flushWhenLeaving)
+    window.addEventListener('beforeunload', flushWhenLeaving)
+    window.addEventListener('freeze', flushDraft)
     window.addEventListener('blur', flushDraft)
     document.addEventListener('visibilitychange', flushWhenHidden)
     return () => {
       window.clearTimeout(timeout)
       window.removeEventListener('pagehide', flushWhenLeaving)
+      window.removeEventListener('beforeunload', flushWhenLeaving)
+      window.removeEventListener('freeze', flushDraft)
       window.removeEventListener('blur', flushDraft)
       document.removeEventListener('visibilitychange', flushWhenHidden)
     }

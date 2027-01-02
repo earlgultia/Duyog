@@ -578,3 +578,7 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 305 redundant mobile song drafts: every immediate draft write is copied to both localStorage and sessionStorage, and restore selects the newest valid copy on startup and foreground return. A successful database save clears both copies; failure of either browser store no longer blocks the other.
 
 - [x] Phase 306 song editor continuity: update prompts remain user-controlled so background app switching cannot trigger a service-worker-driven editor reload; the current song draft remains saved independently in localStorage and sessionStorage.
+
+- [x] Phase 307 mobile editor resume position: adding or restoring sections scrolls the final section into view, so a mobile browser restoring the app does not leave the user at the top of a long editor and make the unsaved section appear missing.
+
+- [x] Phase 308 mobile background DOM flush: page hide, before-unload, browser freeze, and visibility-hidden handlers now read the live section inputs and textareas directly before writing both draft stores, capturing pasted content even when React state has not committed yet.

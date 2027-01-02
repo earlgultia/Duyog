@@ -562,3 +562,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 297 PWA update check efficiency: service-worker update checks are skipped while the app is hidden or offline, de-duplicated during overlapping focus/online events, and jittered across visible clients; returning to the app still triggers an immediate check.
 
 - [x] Phase 298 song editor background draft safety: song details, section names, and lyrics/chords autosave locally after a short debounce, and drafts flush immediately on app blur, backgrounding, or page hide so switching apps to copy material does not discard recent edits.
+
+- [x] Phase 299 immediate song editor draft writes: section and field edits now update the latest draft snapshot synchronously and persist it during the input event, including newly added empty sections; background lifecycle flushes read that same current snapshot to avoid stale React state on mobile app switches.

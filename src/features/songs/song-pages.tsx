@@ -192,12 +192,12 @@ export function SongEditorPage() {
   const [showPreview, setShowPreview] = useState(true)
   const [sectionToDelete, setSectionToDelete] = useState<number | null>(null)
   const dragIndex = useRef<number | null>(null)
-  const draftSnapshot = useRef({ values, sections, organizationId })
-  draftSnapshot.current = { values, sections, organizationId }
+  const draftSnapshot = useRef({ values, sections, organizationId, activeSectionIndex: 0 })
+  draftSnapshot.current = { ...draftSnapshot.current, values, sections, organizationId }
 
-  function keepLastSectionVisible() {
+  function keepSectionVisible(index: number) {
     window.setTimeout(() => {
-      document.querySelector('.song-editor-form .section-editor-card:last-child')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      document.querySelectorAll('.song-editor-form .section-editor-card')[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }, 120)
   }
 
@@ -242,10 +242,12 @@ export function SongEditorPage() {
   function updateSections(update: (current: SectionDraft[]) => SectionDraft[]) {
     const currentSections = draftSnapshot.current.sections
     const nextSections = update(currentSections)
-    draftSnapshot.current = { ...draftSnapshot.current, sections: nextSections }
+    const addedSection = nextSections.length > currentSections.length
+    const activeSectionIndex = addedSection ? nextSections.length - 1 : Math.min(draftSnapshot.current.activeSectionIndex, nextSections.length - 1)
+    draftSnapshot.current = { ...draftSnapshot.current, sections: nextSections, activeSectionIndex }
     setSections(nextSections)
     persistDraftNow(draftSnapshot.current)
-    if (nextSections.length > currentSections.length) keepLastSectionVisible()
+    if (addedSection) keepSectionVisible(activeSectionIndex)
   }
   function captureSectionInput(form: HTMLFormElement) {
     const nextSections = Array.from(form.querySelectorAll<HTMLElement>('.section-editor-card')).map((card, index) => ({
@@ -253,7 +255,8 @@ export function SongEditorPage() {
       chordpro: card.querySelector<HTMLTextAreaElement>('.lyrics-field textarea')?.value ?? '',
     }))
     if (!nextSections.length) return
-    const nextSnapshot = { ...draftSnapshot.current, sections: nextSections }
+    const activeSectionIndex = Array.from(form.querySelectorAll('.section-editor-card')).findIndex((card) => card.contains(document.activeElement))
+    const nextSnapshot = { ...draftSnapshot.current, sections: nextSections, activeSectionIndex: activeSectionIndex >= 0 ? activeSectionIndex : draftSnapshot.current.activeSectionIndex }
     draftSnapshot.current = nextSnapshot
     persistDraftNow(nextSnapshot)
   }
@@ -311,12 +314,14 @@ export function SongEditorPage() {
         const restoredSections = draft.sections.filter((section): section is SectionDraft => Boolean(section && typeof section === 'object' && 'name' in section && typeof section.name === 'string' && 'chordpro' in section && typeof section.chordpro === 'string'))
         if (!restoredSections.length) return
         const restoredOrganizationId = typeof draft.organizationId === 'string' ? draft.organizationId : draftSnapshot.current.organizationId
-        draftSnapshot.current = { values: restoredValues, sections: restoredSections, organizationId: restoredOrganizationId }
+        const savedSectionIndex = (draft as { activeSectionIndex?: unknown }).activeSectionIndex
+        const activeSectionIndex = typeof savedSectionIndex === 'number' ? Math.max(0, Math.min(restoredSections.length - 1, savedSectionIndex)) : restoredSections.length - 1
+        draftSnapshot.current = { values: restoredValues, sections: restoredSections, organizationId: restoredOrganizationId, activeSectionIndex }
         setValues(restoredValues)
         setSections(restoredSections)
         setOrganizationId(restoredOrganizationId)
         setDraftSaved(true)
-        keepLastSectionVisible()
+        keepSectionVisible(activeSectionIndex)
       } catch {
         // Keep the current editor state if local storage is temporarily unavailable.
       }

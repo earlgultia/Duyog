@@ -218,6 +218,26 @@ export function SongEditorPage() {
     setSections(nextSections)
     persistDraftNow(draftSnapshot.current)
   }
+  function captureSectionInput(form: HTMLFormElement) {
+    const nextSections = Array.from(form.querySelectorAll<HTMLElement>('.section-editor-card')).map((card, index) => ({
+      name: card.querySelector<HTMLInputElement>('.section-editor-header input')?.value ?? `Section ${index + 1}`,
+      chordpro: card.querySelector<HTMLTextAreaElement>('.lyrics-field textarea')?.value ?? '',
+    }))
+    if (!nextSections.length) return
+    const nextSnapshot = { ...draftSnapshot.current, sections: nextSections }
+    draftSnapshot.current = nextSnapshot
+    persistDraftNow(nextSnapshot)
+  }
+  useEffect(() => {
+    const captureInput = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element) || !target.closest('.section-editor-card')) return
+      const form = target.closest<HTMLFormElement>('.song-editor-form')
+      if (form) captureSectionInput(form)
+    }
+    document.addEventListener('input', captureInput, true)
+    return () => document.removeEventListener('input', captureInput, true)
+  }, [draftReady, draftKey, authLoading, loading, user])
   useEffect(() => {
     if (authLoading || (id && loading)) return
     if (!user || !draftKey) { setDraftReady(true); return }
@@ -393,7 +413,7 @@ export function SongEditorPage() {
     }
   }
 
-  if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
+  if (loading || authLoading || (user && !draftReady)) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading song…</div>
   if (id && error) return <main className="song-page"><SongTopbar>{null}</SongTopbar><div className="song-content"><SongError message={error} /><ButtonLink to={`/songs/${id}`} variant="secondary">Back to song</ButtonLink></div></main>
   return <main className="song-page"><SongTopbar><Link className="topbar-cancel" to={editorCancelPath}>{returnRoomId ? 'Back to playlist' : 'Cancel'}</Link></SongTopbar><div className="song-content editor-content"><Link className="song-back" to={editorCancelPath}><ArrowLeft size={14} /> {returnRoomId ? 'Back to playlist' : id ? 'Back to song' : 'Song library'}</Link><div className="editor-title-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> SONG EDITOR</p><h1>{id ? 'Edit song' : 'Add a song'}</h1><p className="song-subtitle">Keep the words and changes organized for your team.</p></div><button className="button button-secondary preview-toggle" type="button" onClick={() => setShowPreview(!showPreview)}>{showPreview ? 'Hide preview' : 'Show preview'}</button></div>
     <form className="song-editor-form" onSubmit={save} noValidate><section className="editor-panel"><div className="panel-heading"><div><span className="panel-step">01</span><h2>Song details</h2></div><span>About this song</span></div><div className="editor-fields"><label className="editor-field field-wide"><span>Song title <b>*</b></span><input value={values.title} onChange={(event) => change('title', event.target.value)} placeholder="e.g. Song title" /></label><label className="editor-field"><span>Artist</span><input value={values.artist} onChange={(event) => change('artist', event.target.value)} placeholder="Artist or group" /></label><label className="editor-field"><span>Composer</span><input value={values.composer} onChange={(event) => change('composer', event.target.value)} placeholder="Songwriter" /></label><label className="editor-field song-key-field"><span>Song key</span><select value={values.originalKey} onChange={(event) => changeSongKey(event.target.value)}><option value="">Select key</option>{values.originalKey && !songKeyChoices.includes(values.originalKey) && <option value={values.originalKey}>{values.originalKey}</option>}<optgroup label="Major">{majorSongKeys.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorSongKeys.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select><small>{values.originalKey ? 'Choose a new key to transpose chords in every section.' : 'Set the current key first; later key changes transpose every section.'}</small></label><label className="editor-field"><span>Tempo (BPM)</span><input type="number" min="1" max="400" value={values.bpm} onChange={(event) => change('bpm', event.target.value)} placeholder="e.g. 72" /></label><label className="editor-field"><span>Time signature</span><input value={values.timeSignature} onChange={(event) => change('timeSignature', event.target.value)} placeholder="4/4" /></label><label className="editor-field"><span>Genre</span><input value={values.genre} onChange={(event) => change('genre', event.target.value)} placeholder="Worship, praise…" /></label><label className="editor-field field-wide"><span>Description</span><textarea rows={2} value={values.description} onChange={(event) => change('description', event.target.value)} placeholder="Optional notes about this arrangement" /></label><label className="editor-field field-wide"><span>Copyright information</span><input value={values.copyrightInfo} onChange={(event) => change('copyrightInfo', event.target.value)} placeholder="Copyright owner or license details" /></label></div></section>

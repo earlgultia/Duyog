@@ -566,3 +566,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 299 immediate song editor draft writes: section and field edits now update the latest draft snapshot synchronously and persist it during the input event, including newly added empty sections; background lifecycle flushes read that same current snapshot to avoid stale React state on mobile app switches.
 
 - [x] Phase 300 mobile resume draft recovery: when the song editor regains focus, returns from the background, or is restored from browser page cache, it reloads the latest device draft into the section list and chord/lyric fields so suspended mobile pages recover their work.
+
+- [x] Phase 301 mobile paste durability: song editing waits for draft hydration before becoming interactive, and a native capture-phase input listener serializes the live section DOM on every lyrics/chords input event. This preserves pasted text even if mobile backgrounding happens before React effects or controlled-state updates settle.

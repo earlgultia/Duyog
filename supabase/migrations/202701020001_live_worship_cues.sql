@@ -320,17 +320,18 @@ begin
       where participant.session_id = p_session_id and participant.user_id = target_id and participant.left_at is null
     )
   )) then raise exception 'One or more selected musicians are not currently in this session.' using errcode = '42501'; end if;
-  select coalesce(array_agg(distinct lower(btrim(role))), '{}'::text[]) into normalized_roles
-  from unnest(coalesce(p_target_instrument_roles, '{}'::text[])) role where length(btrim(role)) between 1 and 50;
+  select coalesce(array_agg(distinct lower(btrim(requested_role.role_name))), '{}'::text[]) into normalized_roles
+  from unnest(coalesce(p_target_instrument_roles, '{}'::text[])) as requested_role(role_name)
+  where length(btrim(requested_role.role_name)) between 1 and 50;
   if p_target_type = 'instrument' and (coalesce(cardinality(normalized_roles),0) = 0 or exists (
-    select 1 from unnest(normalized_roles) role where not exists (
+    select 1 from unnest(normalized_roles) as selected_role(role_name) where not exists (
       select 1 from public.room_session_members participant
       join public.room_sessions session on session.id = participant.session_id
       join public.room_memberships membership on membership.room_id = session.room_id and membership.user_id = participant.user_id and membership.status = 'active'
       join public.profiles profile on profile.id = participant.user_id
       left join public.member_preferences preference on preference.user_id = participant.user_id
       where participant.session_id = p_session_id and participant.left_at is null
-        and lower(btrim(coalesce(nullif(profile.instrument_role,''), preference.instrument_role, ''))) = role
+        and lower(btrim(coalesce(nullif(profile.instrument_role,''), preference.instrument_role, ''))) = selected_role.role_name
     )
   )) then raise exception 'One or more selected instrument groups are not in this session.' using errcode = '42501'; end if;
 

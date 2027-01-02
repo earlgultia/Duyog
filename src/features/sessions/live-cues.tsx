@@ -175,7 +175,7 @@ export function LiveCueController({ sessionId, organizationId, currentSong, curr
   }
   if (!canManage && !canCancel) return null
   return <section className={`live-cue-controller${open ? ' is-open' : ''}`} aria-label="Live worship cues">
-    <button type="button" className="live-cue-trigger" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+    <button type="button" className="live-cue-trigger" aria-label="Live cues" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
       <Zap size={15} /><span>Live cues</span>{liveCues.length > 0 && <b>{liveCues.length}</b>}{pendingAcks > 0 && <small>{pendingAcks} pending</small>}<ChevronDown size={14} />
     </button>
     {open && createPortal(<div className="live-cue-portal"><div className="live-cue-panel" role="dialog" aria-label="Live worship cues">

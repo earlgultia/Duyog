@@ -281,12 +281,21 @@ export function SongEditorPage() {
     try {
       const rawDraft = getLatestDraftRaw()
       if (rawDraft) {
-        const draft = JSON.parse(rawDraft) as { values?: Record<string, unknown>; sections?: unknown; organizationId?: unknown }
+        const draft = JSON.parse(rawDraft) as { values?: Record<string, unknown>; sections?: unknown; organizationId?: unknown; activeSectionIndex?: unknown }
         if (draft.values && typeof draft.values === 'object' && Array.isArray(draft.sections)) {
-          setValues((current) => ({ ...current, ...draft.values } as typeof current))
+          const restoredValues = { ...draftSnapshot.current.values, ...draft.values } as typeof values
           const restoredSections = draft.sections.filter((section): section is SectionDraft => Boolean(section && typeof section === 'object' && 'name' in section && typeof section.name === 'string' && 'chordpro' in section && typeof section.chordpro === 'string'))
-          if (restoredSections.length) setSections(restoredSections)
-          if (typeof draft.organizationId === 'string') setOrganizationId(draft.organizationId)
+          const restoredOrganizationId = typeof draft.organizationId === 'string' ? draft.organizationId : draftSnapshot.current.organizationId
+          const activeSectionIndex = restoredSections.length && typeof draft.activeSectionIndex === 'number'
+            ? Math.max(0, Math.min(restoredSections.length - 1, draft.activeSectionIndex))
+            : Math.max(0, restoredSections.length - 1)
+          if (restoredSections.length) {
+            draftSnapshot.current = { values: restoredValues, sections: restoredSections, organizationId: restoredOrganizationId, activeSectionIndex }
+            setSections(restoredSections)
+            window.setTimeout(() => keepSectionVisible(activeSectionIndex), 0)
+          }
+          setValues(restoredValues)
+          setOrganizationId(restoredOrganizationId)
           setDraftSaved(true)
           try { window.localStorage.setItem(draftKey, rawDraft) } catch { /* Session copy remains available. */ }
           try { if (sessionDraftKey) window.sessionStorage.setItem(sessionDraftKey, rawDraft) } catch { /* Local copy remains available. */ }

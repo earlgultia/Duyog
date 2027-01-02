@@ -500,3 +500,63 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 266 tablet/laptop landscape layout: added isolated landscape breakpoints above 700px for landing/auth, workspace, song editing, rooms, organizations, settings, sessions, projector, and admin layouts; tablet and laptop widths receive tailored content grids and spacing without activating on mobile widths.
 
 - [x] Phase 267 landscape main navigation: restored the root shared section navigation above phone widths as a centered landscape dock, preserving its existing route links and active states while reserving content space and avoiding the projector display.
+
+- [x] Phase 268 cookie transparency: added a public Cookie Policy and a first-visit consent banner with accept-all, essential-only, and configurable optional preferences. Current policy accurately states that analytics and advertising integrations are not enabled.
+
+- [x] Phase 269 route recovery: replaced the unfinished unknown-route foundation screen with a helpful not-found page linking back to the main workspace areas; added the Cookie Policy to the public sitemap.
+
+- [x] Phase 270 in-app privacy controls: added direct Data Privacy Policy, Cookie Policy, and cookie-settings controls to user Settings so consent can be reviewed or changed without returning to the landing page.
+
+- [x] Phase 271 settings privacy access: users can now open the Cookie Policy, Data Privacy Policy, and consent preferences directly from their signed-in Settings page.
+
+- [x] Phase 272 authentication surge messaging: password and Google sign-in, registration, email resend/verification, and password recovery now translate Supabase 429/rate-limit responses into a consistent retry message.
+
+- [x] Phase 273 settings request recovery: personal and device preference loads now leave their loading states after thrown network errors, and saves always clear pending states while showing a retryable in-page error.
+
+- [x] Phase 274 settings request consolidation: the Settings screen now reads display and device preferences together, removing a duplicate Supabase query and reducing initial settings load work.
+
+- [x] Phase 275 profile request recovery: profile reads, profile/password saves, and photo uploads now recover from thrown network errors and always release pending controls; successful profile image storage is reported separately if the profile update fails.
+
+- [x] Phase 276 calendar resilience: service calendar reads and room scheduling recover from thrown requests, room membership realtime updates are scoped to the signed-in user, update bursts are coalesced, and fallback refreshes are visibility-aware and jittered.
+
+- [x] Phase 277 calendar retry path: service-calendar load errors now include a direct retry action that reloads the current month without changing the selected date or leaving the page.
+
+- [x] Phase 278 live-session access polling: connected participants now rely on the existing realtime membership broadcasts; the fallback access check runs every 15 seconds only while the tab is visible and the browser is online, reducing repeated Supabase reads during a busy service.
+
+- [x] Phase 279 live-session reconnect backoff: presentation-state fallback checks now use jittered 2.5-to-30-second backoff while Realtime reconnects, skip reads in hidden tabs, and continue safely after transient request failures.
+
+- [x] Phase 280 presentation refresh recovery: broadcast-triggered and fallback presentation reads now absorb transient network exceptions and leave the latest rendered slide intact for the next successful update.
+
+- [x] Phase 281 duplicate departure broadcast cleanup: added an idempotent Supabase migration that removes the legacy session departure trigger, preventing duplicate member-left broadcasts and redundant live-display refreshes.
+
+- [x] Phase 282 auth bootstrap recovery: Supabase session restoration now settles the app into a signed-out state after unexpected initialization errors, and a newer auth event cannot be overwritten by a late session restore response.
+
+- [x] Phase 283 targeted live membership refresh: participant join/departure broadcasts now refresh only session members and their profile labels instead of reloading room, playlist, presentation, and membership data on every connected display.
+
+- [x] Phase 284 workspace load recovery: dashboard initial data, setup metrics, upcoming services, recent sessions, and favorites now catch thrown network failures; a visible retry action restarts the Home load without trapping the user on a spinner.
+
+- [x] Phase 285 dashboard live-update isolation: room-session and participant events now refresh only the live-session activity data instead of rerunning the full Home dashboard query set; repeated session entries are replaced cleanly in recent activity.
+
+- [x] Phase 286 room-list update scope: room membership Realtime events are filtered to the signed-in user and coalesced; if Realtime is unavailable, the list refreshes with a jittered 30-to-45-second visible-tab fallback instead of polling every five seconds.
+
+- [x] Phase 287 room detail recovery: initial room, playlist, membership, and active-session loading now catches thrown network errors, ignores stale responses when switching rooms, treats member profile lookups as optional, and offers a retry action if the room fails to open.
+
+- [x] Phase 288 room detail update efficiency: collapsed Room Settings and Room Activity panels mount only when opened; membership, playlist, and active-session updates are coalesced, and fallback reads use a jittered 30-to-45-second visible-tab cadence instead of five seconds.
+
+- [x] Phase 289 room session history resilience: the expanded activity panel now catches thrown reads, coalesces burst updates, backs off to a jittered 30-to-45-second visible-tab fallback, and offers a retry action when history cannot load.
+
+- [x] Phase 290 song library update efficiency: song library and song detail Realtime bursts are coalesced, favorite/key events are scoped to the signed-in user, and fallback reads back off to a jittered 30-to-45-second cadence while the page is visible.
+
+- [x] Phase 291 room invitation status resilience: pending access requests now listen for the signed-in member's changes and update promptly; network fallback checks are jittered, visibility-aware, and recover after temporary read failures. Active-session cards on invitation pages use the same lighter fallback approach.
+
+- [x] Phase 292 room member management refresh: member list changes are coalesced and stay room-scoped; the fallback refresh uses a jittered 30-to-45-second cadence only while the management page is visible.
+
+- [x] Phase 293 session activity refresh: session history and live approval panels coalesce Realtime changes and use visible-tab 30-to-45-second fallback refreshes instead of five-second polling.
+
+- [x] Phase 294 organization update efficiency: organization list/member events are scoped to the signed-in user or organization, burst refreshes are coalesced, and fallback refreshes use a jittered 30-to-45-second visible-tab cadence.
+
+- [x] Phase 295 room playlist transpose refresh: saved key preferences load immediately and update from coalesced Realtime events; fallback reads now use a jittered 30-to-45-second visible and online cadence instead of five-second polling, while retaining the last successful keys through transient errors.
+
+- [x] Phase 296 live participant reconnect load: membership access is checked immediately when a participant loses Realtime, then retried on a jittered 20-to-35-second cadence only while visible and online; offline clients wait for connectivity instead of polling.
+
+- [x] Phase 297 PWA update check efficiency: service-worker update checks are skipped while the app is hidden or offline, de-duplicated during overlapping focus/online events, and jittered across visible clients; returning to the app still triggers an immediate check.

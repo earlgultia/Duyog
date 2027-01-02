@@ -50,16 +50,41 @@ export function OrganizationListPage() {
     if (!supabase || !user?.id) return
     const client = supabase
     let realtimeReady = false
-    const refresh = () => { void load(false) }
+    let alive = true
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load(false) }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refresh()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`organizations:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members', filter: `user_id=eq.${user.id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'organizations' }, refresh)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [load, user?.id])
   return <main className="song-page"><OrgTopbar /><div className="song-content"><div className="song-heading-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> CHURCHES & TEAMS</p><h1>Organizations</h1><p className="song-subtitle">Share a song library and coordinate rooms with your organization.</p></div><ButtonLink to="/organizations/create" size="lg"><Plus size={16} /> New organization</ButtonLink></div>{error && <OrgError>{error}</OrgError>}{error && !organizations.length && <button type="button" className="button button-secondary" onClick={() => void load(true)}>Try loading again</button>}{loading ? <div className="song-loading"><LoaderCircle className="spin" size={18} /> Loading organizations...</div> : organizations.length ? <div className="room-grid">{organizations.map((organization) => <Link className="room-card org-card" key={organization.id} to={`/organizations/${organization.id}`}><div className="room-card-top"><span className="room-card-index">ORGANIZATION</span>{organization.logo_url ? <img className="org-card-logo" src={organization.logo_url} alt="" /> : <Building2 size={15} />}</div><h2>{organization.name}</h2><p>{organization.description || organization.location || 'Shared worship workspace'}</p><div className="room-card-bottom"><span>Open organization</span><ArrowUpRight size={15} /></div></Link>)}</div> : <div className="song-empty"><span className="empty-icon"><Building2 size={21} /></span><h2>Start an organization.</h2><p>Bring your church's songs and worship rooms into one shared space.</p><ButtonLink to="/organizations/create"><Plus size={15} /> Create an organization</ButtonLink></div>}</div></main>
 }
@@ -246,20 +271,45 @@ export function OrganizationDetailPage() {
     if (!supabase || !id) return
     const client = supabase
     let realtimeReady = false
-    const refresh = () => { void load(false) }
+    let alive = true
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load(false) }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refresh()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`organization-detail-members:${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members', filter: `organization_id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'organizations', filter: `id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter: `organization_id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `organization_id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'playlist_templates', filter: `organization_id=eq.${id}` }, refresh)
     if (user?.id) channel.on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `user_id=eq.${user.id}` }, refresh)
     channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [id, load, user?.id])
   useEffect(() => {
     if (!deleteStep) return
@@ -453,15 +503,40 @@ export function OrganizationMembersPage() {
     if (!supabase || !id) return
     const client = supabase
     let realtimeReady = false
-    const refresh = () => { void load(false) }
+    let alive = true
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load(false) }, 200)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refresh()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`organization-members:${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organization_members', filter: `organization_id=eq.${id}` }, refresh)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [id, load])
   useEffect(() => {
     if (!memberConfirm) return

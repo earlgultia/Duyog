@@ -1,8 +1,27 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { openCookieSettings } from '../../components/shared/cookie-consent'
 
-function LegalLayout({ title, label, children }: { title: string; label: string; children: ReactNode }) {
-  return <main className="legal-page"><header className="legal-topbar"><Link className="legal-brand" to="/"><img src="/praisely-app-icon-v5-512.png" alt="" /><span>PRAISELY</span></Link><Link className="legal-home" to="/">Back to home</Link></header><article className="legal-document"><div className="legal-eyebrow">PRAISELY · {label}</div><h1>{title}</h1><p className="legal-updated">Last updated: December 27, 2026</p><div className="legal-body">{children}</div><aside className="legal-setup-note"><b>Before public launch</b><span>Replace the bracketed operator and privacy-contact details below with monitored, accurate information.</span></aside><footer className="legal-footer"><Link to="/terms">Terms and Conditions</Link><Link to="/privacy">Data Privacy Policy</Link><Link to="/">PRAISELY home</Link></footer></article></main>
+function LegalLayout({ title, label, children, showSetupNote = true }: { title: string; label: string; children: ReactNode; showSetupNote?: boolean }) {
+  return <main className="legal-page"><header className="legal-topbar"><Link className="legal-brand" to="/"><img src="/praisely-app-icon-v5-512.png" alt="" /><span>PRAISELY</span></Link><Link className="legal-home" to="/">Back to home</Link></header><article className="legal-document"><div className="legal-eyebrow">PRAISELY · {label}</div><h1>{title}</h1><p className="legal-updated">Last updated: January 2, 2027</p><div className="legal-body">{children}</div>{showSetupNote && <aside className="legal-setup-note"><b>Before public launch</b><span>Replace the bracketed operator and privacy-contact details below with monitored, accurate information.</span></aside>}<footer className="legal-footer"><Link to="/terms">Terms and Conditions</Link><Link to="/privacy">Data Privacy Policy</Link><Link to="/cookies">Cookie Policy</Link><button type="button" onClick={openCookieSettings}>Cookie settings</button><Link to="/">PRAISELY home</Link></footer></article></main>
+}
+
+export function CookiePolicyPage() {
+  return <LegalLayout title="Cookie Policy" label="COOKIES AND BROWSER STORAGE" showSetupNote={false}>
+    <p>This policy explains how PRAISELY uses cookies and similar browser storage. It describes the current app behavior and the choices available to you.</p>
+    <h2>1. What PRAISELY uses today</h2>
+    <p>The PRAISELY app does not currently set analytics or advertising cookies. It uses essential browser storage for sign-in/session handling through Supabase, recovering song and room playlist drafts on the same device, caching a profile avatar, and remembering your cookie choice. The app also uses a service worker to cache app files for PWA operation. These items are stored by the browser and are not all cookies.</p>
+    <h2>2. Essential storage</h2>
+    <p>Essential storage supports requested features, security, and app operation. It cannot be turned off in the cookie settings while using the app. If you clear browser storage, you may be signed out, lose locally saved drafts, or need to reinstall/reload cached app files. Cloud-saved Praisely content is stored separately in the service backend.</p>
+    <h2>3. Optional categories</h2>
+    <p>Analytics and personalization options are available in the consent settings so you can record your preference. PRAISELY currently has no analytics or advertising cookie integrations enabled, and these optional choices do not enable a third-party tool today. If optional cookies or similar technologies are introduced, PRAISELY should update this policy and use them only in line with your choice and applicable requirements.</p>
+    <h2>4. Third-party services</h2>
+    <p>Supabase provides account authentication, database, file storage, and real-time features. The app hosting provider serves PRAISELY. These providers may process technical information needed to deliver and secure their services under their own policies. This policy covers PRAISELY’s app behavior and does not replace a provider’s privacy or cookie notice.</p>
+    <h2>5. Managing your choice</h2>
+    <p>On first visit, choose “Accept all,” “Essential only,” or open “Settings.” You can reopen settings from the Cookie Policy page at any time. Your choice is stored in this browser’s local storage. Clearing site data removes that record and PRAISELY will ask again. You can also control cookies and storage in your browser settings, though blocking essential storage can prevent sign-in and some app features from working.</p>
+    <h2>6. Contact</h2>
+    <p>For questions about cookies or browser storage, contact the PRAISELY privacy contact listed in the <Link to="/privacy">Data Privacy Policy</Link>.</p>
+  </LegalLayout>
 }
 
 export function TermsPage() {

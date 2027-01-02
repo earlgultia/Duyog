@@ -4,8 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 export function PwaStatus() {
   const [online, setOnline] = useState(navigator.onLine)
   const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined)
+  const updateCheckInFlight = useRef(false)
   const checkForUpdate = useCallback(() => {
-    void registrationRef.current?.update().catch(() => {})
+    const registration = registrationRef.current
+    if (!registration || updateCheckInFlight.current || !navigator.onLine) return
+    updateCheckInFlight.current = true
+    void registration.update().catch(() => {}).finally(() => { updateCheckInFlight.current = false })
   }, [])
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
     immediate: true,
@@ -17,21 +21,32 @@ export function PwaStatus() {
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine)
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') checkForUpdate()
+    let timer = 0
+    const scheduleCheck = () => {
+      window.clearTimeout(timer)
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return
+      timer = window.setTimeout(() => {
+        checkForUpdate()
+        scheduleCheck()
+      }, 60_000 + Math.random() * 30_000)
     }
-    const interval = window.setInterval(checkForUpdate, 60_000)
-    window.addEventListener('online', update)
-    window.addEventListener('online', checkForUpdate)
-    window.addEventListener('focus', checkForUpdate)
-    window.addEventListener('offline', update)
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') { checkForUpdate(); scheduleCheck() }
+      else window.clearTimeout(timer)
+    }
+    const onFocus = () => { checkForUpdate(); scheduleCheck() }
+    const onOnline = () => { update(); checkForUpdate(); scheduleCheck() }
+    const onOffline = () => { update(); window.clearTimeout(timer) }
+    scheduleCheck()
+    window.addEventListener('online', onOnline)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('offline', onOffline)
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
-      window.clearInterval(interval)
-      window.removeEventListener('online', update)
-      window.removeEventListener('online', checkForUpdate)
-      window.removeEventListener('focus', checkForUpdate)
-      window.removeEventListener('offline', update)
+      window.clearTimeout(timer)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [checkForUpdate])

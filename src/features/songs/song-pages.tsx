@@ -100,17 +100,42 @@ export function SongLibraryPage() {
     if (!supabase || !user?.id) return
     const client = supabase
     let realtimeReady = false
-    const refresh = () => { void load(false) }
+    let alive = true
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load(false) }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refresh()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`song-library:${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'songs' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites', filter: `user_id=eq.${user.id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [load, user?.id])
 
   const activeSongs = songs.filter((song) => !song.deleted_at)
@@ -405,21 +430,46 @@ export function SongDetailPage() {
   }, [id, user])
   useEffect(() => { void load(true) }, [load])
   useEffect(() => {
-    if (!supabase || !id) return
+    if (!supabase || !id || !user?.id) return
     const client = supabase
     let realtimeReady = false
-    const refresh = () => { void load(false) }
+    let alive = true
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load(false) }, 200)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refresh()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`song-detail:${id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter: `id=eq.${id}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'song_sections', filter: `song_id=eq.${id}` }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites', filter: `song_id=eq.${id}` }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `song_id=eq.${id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_favorites', filter: `user_id=eq.${user?.id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `user_id=eq.${user?.id}` }, refresh)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [id, load, user?.id])
   useEffect(() => { transposeKeyRef.current = transposeKey }, [transposeKey])
 

@@ -10,20 +10,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true
+    let authEventReceived = false
     let unsubscribe = () => {}
     void import('../../lib/supabase/client').then(({ supabase }) => {
       if (!alive || !supabase) { if (alive) setLoading(false); return }
-      void supabase.auth.getSession().then(({ data, error }) => {
-        if (!alive) return
-        if (error) console.error('Could not restore the Supabase session:', error.message)
-        setSession(data.session)
-        setLoading(false)
-      })
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+        authEventReceived = true
         setSession(nextSession)
         setLoading(false)
       })
       unsubscribe = () => subscription.unsubscribe()
+      void supabase.auth.getSession().then(({ data, error }) => {
+        if (!alive || authEventReceived) return
+        if (error) console.error('Could not restore the Supabase session:', error.message)
+        setSession(data.session)
+        setLoading(false)
+      }).catch((restoreError: unknown) => {
+        if (!alive || authEventReceived) return
+        console.error('Could not restore the Supabase session:', restoreError instanceof Error ? restoreError.message : 'Unexpected session restore failure.')
+        setSession(null)
+        setLoading(false)
+      })
+    }).catch((importError: unknown) => {
+      if (!alive) return
+      console.error('Could not initialize Supabase authentication:', importError instanceof Error ? importError.message : 'Unexpected auth initialization failure.')
+      setSession(null)
+      setLoading(false)
     })
     return () => { alive = false; unsubscribe() }
   }, [])

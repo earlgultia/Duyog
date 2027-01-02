@@ -82,14 +82,39 @@ export function SessionHistoryPage() {
     const client = supabase
     let alive = true
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refreshDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load() }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshDebounced()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`session-history:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions' }, () => { if (alive) void load() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions' }, refreshDebounced)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void load() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (alive && !realtimeReady) void load() }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [load, user])
 
   function sessionDuration(session: SessionHistoryItem) {
@@ -174,6 +199,7 @@ function useSessionBundle(sessionId: string) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const requestSequence = useRef(0)
+  const memberRefreshSequence = useRef(0)
   const loadedSessionId = useRef('')
   useEffect(() => {
     if (bundle?.session.id === sessionId) loadedSessionId.current = sessionId
@@ -255,13 +281,18 @@ function useSessionBundle(sessionId: string) {
   useEffect(() => { void load() }, [load])
   const refreshPresentation = useCallback(async () => {
     if (!supabase) return null
-    const { data: state, error: stateError } = await supabase.from('presentation_states').select('session_id,current_room_song_id,current_song_position,current_section_position,status,revision,updated_at').eq('session_id', sessionId).single()
-    if (stateError || !state) return null
-    setBundle((current) => {
-      if (!current || current.session.id !== sessionId || state.revision <= current.state.revision) return current
-      return { ...current, state, session: { ...current.session, status: state.status } }
-    })
-    return state as PresentationState
+    try {
+      const { data: state, error: stateError } = await supabase.from('presentation_states').select('session_id,current_room_song_id,current_song_position,current_section_position,status,revision,updated_at').eq('session_id', sessionId).single()
+      if (stateError || !state) return null
+      setBundle((current) => {
+        if (!current || current.session.id !== sessionId || state.revision <= current.state.revision) return current
+        return { ...current, state, session: { ...current.session, status: state.status } }
+      })
+      return state as PresentationState
+    } catch {
+      // A later broadcast or reconnect check can recover from a transient read failure.
+      return null
+    }
   }, [sessionId])
   const applyPresentation = useCallback((state: PresentationState) => {
     setBundle((current) => {
@@ -271,18 +302,46 @@ function useSessionBundle(sessionId: string) {
   }, [sessionId])
   const refreshMemberAccess = useCallback(async (userId: string) => {
     if (!supabase) return
-    const { data, error: memberError } = await supabase.from('room_session_members').select('user_id,role,left_at,departure_reason').eq('session_id', sessionId).eq('user_id', userId).maybeSingle()
-    if (memberError || !data) return
-    setBundle((current) => {
-      if (!current || current.session.id !== sessionId) return current
-      const existingIndex = current.members.findIndex((member) => member.user_id === userId)
-      if (existingIndex < 0) return current
-      const members = [...current.members]
-      members[existingIndex] = { ...members[existingIndex]!, ...data }
-      return { ...current, members }
-    })
+    try {
+      const { data, error: memberError } = await supabase.from('room_session_members').select('user_id,role,left_at,departure_reason').eq('session_id', sessionId).eq('user_id', userId).maybeSingle()
+      if (memberError || !data) return
+      setBundle((current) => {
+        if (!current || current.session.id !== sessionId) return current
+        const existingIndex = current.members.findIndex((member) => member.user_id === userId)
+        if (existingIndex < 0) return current
+        const members = [...current.members]
+        members[existingIndex] = { ...members[existingIndex]!, ...data }
+        return { ...current, members }
+      })
+    } catch {
+      // Realtime or the next fallback check can recover after a transient request failure.
+    }
+  }, [sessionId])
+  const refreshSessionMembers = useCallback(async () => {
+    if (!supabase) return
+    const requestId = ++memberRefreshSequence.current
+    try {
+      const { data: members, error: membersError } = await supabase.from('room_session_members').select('user_id,role,left_at,departure_reason').eq('session_id', sessionId)
+      if (membersError || !members || requestId !== memberRefreshSequence.current) return
+      const { data: profiles } = members.length
+        ? await supabase.from('profiles').select('id,display_name,instrument_role,avatar_url').in('id', members.map((member) => member.user_id))
+        : { data: [] }
+      if (requestId !== memberRefreshSequence.current) return
+      const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]))
+      setBundle((current) => {
+        if (!current || current.session.id !== sessionId) return current
+        const existingById = new Map(current.members.map((member) => [member.user_id, member]))
+        return {
+          ...current,
+          members: members.map((member) => ({ ...existingById.get(member.user_id), ...member, ...profileById.get(member.user_id) })),
+        }
+      })
+    } catch {
+      // The existing session view remains usable until a later membership event or reload.
+    }
   }, [sessionId])
   const [connection, setConnection] = useState<SessionConnection>('connecting')
+  const reconnectAttempt = useRef(0)
   useEffect(() => {
     function onOffline() { setConnection('offline') }
     function onOnline() { setConnection('reconnecting') }
@@ -296,19 +355,41 @@ function useSessionBundle(sessionId: string) {
     if (!client || !sessionId) return
     const channel = client.channel(`session:${sessionId}`, { config: { private: true } })
       .on('broadcast', { event: 'presentation.changed' }, () => { void refreshPresentation() })
-      .on('broadcast', { event: 'session.member_left' }, () => { void load(false) })
-      .on('broadcast', { event: 'session.member_joined' }, () => { void load(false) })
+      .on('broadcast', { event: 'session.member_left' }, () => { void refreshSessionMembers() })
+      .on('broadcast', { event: 'session.member_joined' }, () => { void refreshSessionMembers() })
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') setConnection(navigator.onLine ? 'connected' : 'offline')
+        if (status === 'SUBSCRIBED') {
+          reconnectAttempt.current = 0
+          setConnection(navigator.onLine ? 'connected' : 'offline')
+        }
         else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setConnection(navigator.onLine ? 'reconnecting' : 'offline')
         else setConnection(navigator.onLine ? 'connecting' : 'offline')
       })
     return () => { void client.removeChannel(channel) }
-  }, [load, refreshPresentation, sessionId])
+  }, [refreshPresentation, refreshSessionMembers, sessionId])
   useEffect(() => {
     if (connection === 'connected' || connection === 'offline' || !bundle || bundle.session.id !== sessionId) return
-    const timer = window.setInterval(() => { void refreshPresentation() }, 2500)
-    return () => window.clearInterval(timer)
+    let active = true
+    let timer = 0
+    const schedule = () => {
+      const baseDelay = Math.min(30000, 2500 * (2 ** reconnectAttempt.current))
+      const delay = baseDelay * (0.8 + Math.random() * 0.4)
+      timer = window.setTimeout(async () => {
+        try {
+          if (document.visibilityState === 'visible' && navigator.onLine) await refreshPresentation()
+        } catch {
+          // Keep the capped reconnect loop alive after transient request failures.
+        } finally {
+          reconnectAttempt.current = Math.min(reconnectAttempt.current + 1, 4)
+          if (active) schedule()
+        }
+      }, delay)
+    }
+    schedule()
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
   }, [bundle?.session.id, connection, refreshPresentation, sessionId])
   return { bundle, loading, error, connection, reload: () => load(), refresh: () => load(false), syncPresentation: refreshPresentation, refreshMemberAccess, applyPresentation }
 }
@@ -454,14 +535,39 @@ function PendingRequestsPanel({ bundle, reload }: { bundle: SessionBundle; manag
     const client = supabase
     let alive = true
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refreshDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void reloadRef.current() }, 200)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshDebounced()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`session-room-members:${bundle.session.room_id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${bundle.session.room_id}` }, () => { if (alive) void reloadRef.current() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${bundle.session.room_id}` }, refreshDebounced)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void reloadRef.current() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (alive && !realtimeReady) void reloadRef.current() }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [bundle.session.room_id, canManage])
   async function resolveRequest(member: RoomMemberRole, approve: boolean) {
     if (!supabase || pendingId) return
@@ -889,10 +995,33 @@ export function MemberDisplayPage() {
   }
   const currentSessionMember = bundle?.members.find((member) => member.user_id === user?.id)
   useEffect(() => {
-    if (!user?.id || !currentSessionMember || currentSessionMember.left_at || bundle?.state.status === 'ended') return
-    const timer = window.setInterval(() => { void refreshMemberAccess(user.id) }, 2000)
-    return () => window.clearInterval(timer)
-  }, [bundle?.session.id, bundle?.state.status, currentSessionMember?.left_at, refreshMemberAccess, user?.id])
+    if (!user?.id || !currentSessionMember || currentSessionMember.left_at || bundle?.state.status === 'ended' || connection === 'connected') return
+    if (connection === 'offline') return
+    let active = true
+    let timer = 0
+    const checkAccess = () => {
+      if (active && document.visibilityState === 'visible' && navigator.onLine) void refreshMemberAccess(user.id)
+    }
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        checkAccess()
+        if (active) schedule()
+      }, 20_000 + Math.random() * 15_000)
+    }
+    checkAccess()
+    schedule()
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') checkAccess()
+    }
+    window.addEventListener('online', checkAccess)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      window.removeEventListener('online', checkAccess)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [bundle?.session.id, bundle?.state.status, connection, currentSessionMember?.left_at, refreshMemberAccess, user?.id])
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Connecting to presentation...</div>
   if (!bundle) return <main className="member-display-page"><section className="session-load-recovery"><p className="song-error">{error || 'The live session could not be loaded.'}</p><button className="button button-secondary" onClick={() => void reload()}>Try again</button><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></section></main>
   if (bundle.state.status !== 'ended' && (!currentSessionMember || currentSessionMember.left_at)) {

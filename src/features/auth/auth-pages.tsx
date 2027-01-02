@@ -53,6 +53,16 @@ function getNextPath(searchParams: URLSearchParams) {
   return next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'
 }
 
+function authErrorMessage(error: unknown, fallback: string) {
+  const detail = typeof error === 'string' ? error : error instanceof Error ? error.message : ''
+  const status = typeof error === 'object' && error !== null && 'status' in error ? Number((error as { status?: unknown }).status) : 0
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as { code?: unknown }).code ?? '') : ''
+  if (status === 429 || code === 'over_request_rate_limit' || /rate.?limit|too many requests|\b429\b/i.test(detail)) {
+    return 'Praisely received too many account requests at once. Wait a moment and try again. If this continues, the account administrator may need to review Supabase Auth rate limits.'
+  }
+  return detail || fallback
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -91,12 +101,14 @@ export function LoginPage() {
       if (authError) {
         const emailNotConfirmed = authError.code === 'email_not_confirmed' || authError.message.toLowerCase().includes('email not confirmed')
         setNeedsConfirmation(emailNotConfirmed)
-        setError(emailNotConfirmed ? 'Confirm your email before signing in. You can request a fresh link below.' : authError.message)
+        setError(emailNotConfirmed
+          ? 'Confirm your email before signing in. You can request a fresh link below.'
+          : authErrorMessage(authError, 'Could not sign in. Check your details and try again.'))
         return
       }
       signedIn = true
     } catch (loginError) {
-      setError(loginError instanceof Error ? loginError.message : 'Could not sign in. Check your connection and try again.')
+      setError(authErrorMessage(loginError, 'Could not sign in. Check your connection and try again.'))
     } finally {
       const portalTimeRemaining = portalMinimumDuration - (Date.now() - portalStartedAt)
       if (portalTimeRemaining > 0) await new Promise((resolve) => window.setTimeout(resolve, portalTimeRemaining))
@@ -116,10 +128,10 @@ export function LoginPage() {
         email: parsed.data,
         options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
       })
-      if (resendError) setConfirmationError(resendError.message)
+      if (resendError) setConfirmationError(authErrorMessage(resendError, 'Could not resend the confirmation email. Try again shortly.'))
       else setConfirmationMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
     } catch (resendError) {
-      setConfirmationError(resendError instanceof Error ? resendError.message : 'Could not resend the confirmation email. Check your connection and try again.')
+      setConfirmationError(authErrorMessage(resendError, 'Could not resend the confirmation email. Check your connection and try again.'))
     } finally {
       setResendingConfirmation(false)
     }
@@ -136,10 +148,10 @@ export function LoginPage() {
         provider: 'google',
         options: { redirectTo: `${redirectOrigin}/login?next=${encodeURIComponent(next)}` },
       })
-      if (oauthError) { setGooglePending(false); setError(oauthError.message) }
+      if (oauthError) { setGooglePending(false); setError(authErrorMessage(oauthError, 'Could not start Google sign-in. Try again shortly.')) }
     } catch (oauthError) {
       setGooglePending(false)
-      setError(oauthError instanceof Error ? oauthError.message : 'Could not start Google sign-in. Check your connection and try again.')
+      setError(authErrorMessage(oauthError, 'Could not start Google sign-in. Check your connection and try again.'))
     }
   }
 
@@ -208,7 +220,7 @@ export function OAuthCallbackPage() {
   const next = getNextPath(searchParams)
   useEffect(() => {
     const providerError = searchParams.get('error_description') || searchParams.get('error')
-    if (providerError) { setError(providerError); return }
+    if (providerError) { setError(authErrorMessage(providerError, 'Google sign-in could not be completed. Please try again.')); return }
     if (loading) return
     if (user) navigate(next, { replace: true })
     else setError('Google sign-in did not finish. Please try again.')
@@ -241,11 +253,11 @@ export function RegisterPage() {
         password: parsed.data.password,
         options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`, data: { full_name: parsed.data.fullName, display_name: parsed.data.displayName, instrument_role: parsed.data.instrumentRole } },
       })
-      if (authError) { setError(authError.message); return }
+      if (authError) { setError(authErrorMessage(authError, 'Could not create your account. Check your details and try again.')); return }
       if (data.session) navigate(next, { replace: true })
       else setNeedsEmail(true)
     } catch (signupError) {
-      setError(signupError instanceof Error ? signupError.message : 'Could not create your account. Check your connection and try again.')
+      setError(authErrorMessage(signupError, 'Could not create your account. Check your connection and try again.'))
     } finally {
       setPending(false)
     }
@@ -260,10 +272,10 @@ export function RegisterPage() {
         email: values.email,
         options: { emailRedirectTo: `${window.location.origin}/verify-email${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` },
       })
-      if (resendError) setResendError(resendError.message)
+      if (resendError) setResendError(authErrorMessage(resendError, 'Could not resend the confirmation email. Try again shortly.'))
       else setResendMessage('A new confirmation email is on its way. Check your inbox and spam folder.')
     } catch (resendError) {
-      setResendError(resendError instanceof Error ? resendError.message : 'Could not resend the confirmation email. Check your connection and try again.')
+      setResendError(authErrorMessage(resendError, 'Could not resend the confirmation email. Check your connection and try again.'))
     } finally {
       setResendingConfirmation(false)
     }
@@ -289,10 +301,10 @@ export function ForgotPasswordPage() {
     setPending(true)
     try {
       const { error: authError } = await supabase.auth.resetPasswordForEmail(parsed.data, { redirectTo: `${window.location.origin}/reset-password${searchParams.get('next') ? `?next=${encodeURIComponent(next)}` : ''}` })
-      if (authError) setError(authError.message)
+      if (authError) setError(authErrorMessage(authError, 'Could not send the reset link. Try again shortly.'))
       else setMessage('If an account exists for this email, a password reset link is on its way.')
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not send the reset link. Check your connection and try again.')
+      setError(authErrorMessage(requestError, 'Could not send the reset link. Check your connection and try again.'))
     } finally {
       setPending(false)
     }
@@ -318,10 +330,10 @@ export function ResetPasswordPage() {
     setPending(true)
     try {
       const { error: authError } = await supabase.auth.updateUser({ password: parsed.data.password })
-      if (authError) setError(authError.message)
+      if (authError) setError(authErrorMessage(authError, 'Could not update your password. Try again shortly.'))
       else { setMessage('Your password has been updated.'); window.setTimeout(() => navigate(next, { replace: true }), 900) }
     } catch (updateError) {
-      setError(updateError instanceof Error ? updateError.message : 'Could not update your password. Check your connection and try again.')
+      setError(authErrorMessage(updateError, 'Could not update your password. Check your connection and try again.'))
     } finally {
       setPending(false)
     }
@@ -362,7 +374,7 @@ export function VerifyEmailPage() {
         if (tokenHash) {
           if (!isOtpType) { setError('This confirmation link has an unsupported type. Request a new email and try again.'); setStatus('error'); return }
           const { error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType as 'signup' | 'email' })
-          if (verifyError) { if (alive) { setError(verifyError.message); setStatus('error') }; return }
+          if (verifyError) { if (alive) { setError(authErrorMessage(verifyError, 'Could not confirm your email. Request a new link and try again.')); setStatus('error') }; return }
         } else if (!currentUser.current) {
           if (alive) { setError('This confirmation link is invalid or has expired. Request a new confirmation email and try again.'); setStatus('error') }
           return
@@ -371,7 +383,7 @@ export function VerifyEmailPage() {
         if (alive) setStatus('success')
       } catch (confirmationError) {
         if (alive) {
-          setError(confirmationError instanceof Error ? confirmationError.message : 'Could not confirm your email. Check your connection and open the link again.')
+          setError(authErrorMessage(confirmationError, 'Could not confirm your email. Check your connection and open the link again.'))
           setStatus('error')
         }
       }

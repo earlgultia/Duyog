@@ -48,11 +48,16 @@ export function ProfilePage() {
     let alive = true
     async function load() {
       if (!supabase || !user) { setError('Connect Supabase and sign in to edit your profile.'); setLoading(false); return }
-      const { data, error: loadError } = await supabase.from('profiles').select('full_name,display_name,instrument_role,phone,avatar_url').eq('id', user.id).single()
-      if (!alive) return
-      if (loadError) setError(loadError.message)
-      else setProfile({ full_name: data.full_name, display_name: data.display_name, instrument_role: data.instrument_role ?? '', phone: data.phone ?? '', avatar_url: data.avatar_url ?? '' })
-      setLoading(false)
+      try {
+        const { data, error: loadError } = await supabase.from('profiles').select('full_name,display_name,instrument_role,phone,avatar_url').eq('id', user.id).single()
+        if (!alive) return
+        if (loadError) setError(loadError.message)
+        else setProfile({ full_name: data.full_name, display_name: data.display_name, instrument_role: data.instrument_role ?? '', phone: data.phone ?? '', avatar_url: data.avatar_url ?? '' })
+      } catch (loadError) {
+        if (alive) setError(loadError instanceof Error ? loadError.message : 'Could not load your profile. Check your connection and try again.')
+      } finally {
+        if (alive) setLoading(false)
+      }
     }
     void load()
     return () => { alive = false }
@@ -83,13 +88,19 @@ export function ProfilePage() {
     if (!supabase || !user) { setError('Connect Supabase and sign in before saving.'); return }
     setSaving(true)
     const values = { ...parsed.data, instrument_role: parsed.data.instrument_role || null, phone: parsed.data.phone || null, avatar_url: parsed.data.avatar_url || null }
-    const { error: saveError } = await supabase.from('profiles').update(values).eq('id', user.id)
-    if (!saveError) {
-      const { error: authError } = await supabase.auth.updateUser({ data: { full_name: parsed.data.full_name, display_name: parsed.data.display_name, instrument_role: parsed.data.instrument_role } })
-      if (authError) setError(`Profile saved. Login metadata could not be refreshed: ${authError.message}`)
-      else setMessage('Your profile is saved.')
-    } else setError(saveError.message)
-    setSaving(false)
+    try {
+      const { error: saveError } = await supabase.from('profiles').update(values).eq('id', user.id)
+      if (saveError) setError(saveError.message)
+      else {
+        const { error: authError } = await supabase.auth.updateUser({ data: { full_name: parsed.data.full_name, display_name: parsed.data.display_name, instrument_role: parsed.data.instrument_role } })
+        if (authError) setError(`Profile saved. Login metadata could not be refreshed: ${authError.message}`)
+        else setMessage('Your profile is saved.')
+      }
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save your profile. Check your connection and try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function uploadAvatar(file?: File) {
@@ -104,22 +115,29 @@ export function ProfilePage() {
     const contentType = file.type.startsWith('image/') ? file.type : fallbackTypes[safeExtension] || `image/${safeExtension}`
     const objectPath = `${user.id}/avatar.${safeExtension}`
     setUploadingAvatar(true)
-    const { error: uploadError } = await supabase.storage.from('profile-images').upload(objectPath, file, { upsert: true, contentType, cacheControl: '0' })
-    if (uploadError) {
-      setError(uploadError.message.includes('Bucket not found') ? 'Profile image storage is not set up yet. Run the profile image storage SQL from the Supabase folder first.' : uploadError.message)
+    let imageUploaded = false
+    try {
+      const { error: uploadError } = await supabase.storage.from('profile-images').upload(objectPath, file, { upsert: true, contentType, cacheControl: '0' })
+      if (uploadError) {
+        setError(uploadError.message.includes('Bucket not found') ? 'Profile image storage is not set up yet. Run the profile image storage SQL from the Supabase folder first.' : uploadError.message)
+        return
+      }
+      imageUploaded = true
+      const publicUrl = `${supabase.storage.from('profile-images').getPublicUrl(objectPath).data.publicUrl}?v=${Date.now()}`
+      const { error: profileError } = await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', user.id)
+      if (profileError) setError(`Image uploaded, but your profile could not be updated: ${profileError.message}`)
+      else {
+        setProfile((current) => ({ ...current, avatar_url: publicUrl }))
+        cacheAvatar(user.id, publicUrl)
+        void supabase.auth.updateUser({ data: { avatar_url: publicUrl } }).catch(() => {})
+        setMessage('Profile image updated.')
+      }
+    } catch (uploadError) {
+      const detail = uploadError instanceof Error ? uploadError.message : 'Check your connection and try again.'
+      setError(imageUploaded ? `Image uploaded, but your profile could not be updated: ${detail}` : `Could not upload your profile image. ${detail}`)
+    } finally {
       setUploadingAvatar(false)
-      return
     }
-    const publicUrl = `${supabase.storage.from('profile-images').getPublicUrl(objectPath).data.publicUrl}?v=${Date.now()}`
-    const { error: profileError } = await supabase.from('profiles').update({ avatar_url: publicUrl }).eq('id', user.id)
-    if (profileError) setError(`Image uploaded, but your profile could not be updated: ${profileError.message}`)
-    else {
-      setProfile((current) => ({ ...current, avatar_url: publicUrl }))
-      cacheAvatar(user.id, publicUrl)
-      void supabase.auth.updateUser({ data: { avatar_url: publicUrl } })
-      setMessage('Profile image updated.')
-    }
-    setUploadingAvatar(false)
   }
 
   async function updatePassword(event: FormEvent<HTMLFormElement>) {
@@ -127,10 +145,15 @@ export function ProfilePage() {
     if (password.length < 8) { setError('Use a password with at least 8 characters.'); return }
     if (!supabase) { setError('Connect Supabase before changing your password.'); return }
     setSaving(true)
-    const { error: passwordError } = await supabase.auth.updateUser({ password })
-    setSaving(false)
-    if (passwordError) setError(passwordError.message)
-    else { setPassword(''); setMessage('Your password has been updated.') }
+    try {
+      const { error: passwordError } = await supabase.auth.updateUser({ password })
+      if (passwordError) setError(passwordError.message)
+      else { setPassword(''); setMessage('Your password has been updated.') }
+    } catch (passwordError) {
+      setError(passwordError instanceof Error ? passwordError.message : 'Could not update your password. Check your connection and try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function deactivateAccount(event: FormEvent<HTMLFormElement>) {
@@ -229,6 +252,7 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [setupLoaded, setSetupLoaded] = useState(false)
   const [homeRefreshToken, setHomeRefreshToken] = useState(0)
+  const [sessionActivityRefreshToken, setSessionActivityRefreshToken] = useState(0)
   const [error, setError] = useState('')
   const dashboardUserId = useRef('')
   useEffect(() => {
@@ -242,96 +266,87 @@ export function DashboardPage() {
       }
       const today = new Date().toISOString().slice(0, 10)
       setAvatarUrl(readCachedAvatar(user.id))
-      void supabase.from('profiles').select('avatar_url').eq('id', user.id).maybeSingle().then(({ data }) => {
-        if (!alive || !data) return
-        const nextAvatarUrl = data.avatar_url ?? ''
-        setAvatarUrl(nextAvatarUrl)
-        cacheAvatar(user.id, nextAvatarUrl)
-      })
-      const recentSessionMemberships = supabase.from('room_session_members').select('session_id,role,left_at').eq('user_id', user.id).order('joined_at', { ascending: false }).limit(6)
       const activeRoomMemberships = supabase.from('room_memberships').select('room_id').eq('user_id', user.id).eq('status', 'active')
-      const [profileResult, songsCount, ownedRooms, upcomingRooms, recentSongs, recentRooms] = await Promise.all([
-        supabase.from('profiles').select('display_name,full_name').eq('id', user.id).maybeSingle(),
+      const initialResults = await Promise.all([
+        supabase.from('profiles').select('display_name,full_name,avatar_url').eq('id', user.id).maybeSingle(),
         supabase.from('songs').select('id', { count: 'exact', head: true }).is('deleted_at', null),
         supabase.from('rooms').select('id').eq('owner_id', user.id).is('archived_at', null).order('created_at'),
         supabase.from('rooms').select('id,name,service_date,service_time,service_location,owner_id,organization_id').eq('owner_id', user.id).is('archived_at', null).gte('service_date', today).order('service_date').limit(5),
         supabase.from('songs').select('id,title,artist,updated_at').is('deleted_at', null).order('updated_at', { ascending: false }).limit(4),
         supabase.from('rooms').select('id,name,updated_at,service_date').eq('owner_id', user.id).is('archived_at', null).order('updated_at', { ascending: false }).limit(4),
-      ])
+      ]).catch((loadError: unknown) => {
+        if (alive) {
+          setError(loadError instanceof Error ? loadError.message : 'Workspace data could not be loaded. Check your connection and try again.')
+          setLoading(false)
+          setSetupLoaded(true)
+        }
+        return null
+      })
+      if (!initialResults) return
+      const [profileResult, songsCount, ownedRooms, upcomingRooms, recentSongs, recentRooms] = initialResults
       if (!alive) return
       const errors = [profileResult.error, songsCount.error, ownedRooms.error, upcomingRooms.error, recentSongs.error, recentRooms.error].filter(Boolean)
       if (errors.length) setError(errors[0]?.message ?? 'Workspace data could not be loaded.')
+      const nextAvatarUrl = profileResult.data?.avatar_url ?? ''
+      setAvatarUrl(nextAvatarUrl)
+      cacheAvatar(user.id, nextAvatarUrl)
       const ownedRoomIds = (ownedRooms.data ?? []).map((room) => room.id)
       const recent: ActivityItem[] = [
         ...(recentSongs.data ?? []).map((item) => ({ id: `song-${item.id}`, title: item.title, detail: item.artist || 'Song library', date: item.updated_at, to: `/songs/${item.id}`, kind: 'song' as const })),
         ...(recentRooms.data ?? []).map((item) => ({ id: `room-${item.id}`, title: item.name, detail: item.service_date ? `Next service ${new Date(`${item.service_date}T12:00:00`).toLocaleDateString()}` : 'Worship room', date: item.updated_at, to: `/rooms/${item.id}`, kind: 'room' as const })),
       ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
       setName(profileResult.data?.display_name || profileResult.data?.full_name || user.user_metadata.display_name || user.email?.split('@')[0] || 'there')
-      setStats({ songs: songsCount.count ?? 0, rooms: ownedRoomIds.length, preparedRooms: 0, invitedMembers: 0, sessions: 0, setupRoomId: ownedRoomIds[0] ?? null, readyRoomId: null, upcoming: (upcomingRooms.data ?? []).filter((room) => room.service_date !== null), recent })
+      setStats((current) => ({ songs: songsCount.count ?? 0, rooms: ownedRoomIds.length, preparedRooms: 0, invitedMembers: 0, sessions: 0, setupRoomId: ownedRoomIds[0] ?? null, readyRoomId: null, upcoming: (upcomingRooms.data ?? []).filter((room) => room.service_date !== null), recent: [...recent, ...current.recent.filter((item) => item.kind === 'session')].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) }))
       setLoading(false)
 
       void (async () => {
-        if (!ownedRoomIds.length) { setSetupLoaded(true); return }
-        const [preparedRoomSongs, activeRoomMembers, roomSessions] = await Promise.all([
-          supabase.from('room_songs').select('room_id').in('room_id', ownedRoomIds).limit(500),
-          supabase.from('room_memberships').select('user_id').in('room_id', ownedRoomIds).eq('status', 'active').limit(500),
-          supabase.from('room_sessions').select('id').in('room_id', ownedRoomIds).limit(500),
-        ])
-        if (!alive) return
-        const setupErrorMessage = preparedRoomSongs.error?.message ?? activeRoomMembers.error?.message ?? roomSessions.error?.message
-        if (setupErrorMessage) { setError(setupErrorMessage); setSetupLoaded(true); return }
-        const preparedRoomIds = new Set((preparedRoomSongs.data ?? []).map((song) => song.room_id))
-        const invitedMemberIds = new Set((activeRoomMembers.data ?? []).map((member) => member.user_id).filter((memberId) => memberId !== user.id))
-        setStats((current) => ({ ...current, preparedRooms: preparedRoomIds.size, invitedMembers: invitedMemberIds.size, sessions: roomSessions.data?.length ?? 0, setupRoomId: ownedRoomIds.find((roomId) => !preparedRoomIds.has(roomId)) ?? ownedRoomIds[0] ?? null, readyRoomId: ownedRoomIds.find((roomId) => preparedRoomIds.has(roomId)) ?? null }))
-        setSetupLoaded(true)
-      })()
-
-      void (async () => {
-        const { data: memberships, error: membershipError } = await activeRoomMemberships
-        if (!alive) return
-        let memberRooms: typeof upcomingRooms.data = []
-        const ownedIds = new Set((upcomingRooms.data ?? []).map((room) => room.id))
-        const roomIds = membershipError ? [] : [...new Set((memberships ?? []).map((membership) => membership.room_id))].filter((roomId) => !ownedIds.has(roomId))
-        if (roomIds.length) {
-          const result = await supabase.from('rooms').select('id,name,service_date,service_time,service_location,owner_id,organization_id').in('id', roomIds).is('archived_at', null).gte('service_date', today).order('service_date').limit(10)
-          if (!result.error) memberRooms = result.data
+        try {
+          if (!ownedRoomIds.length) return
+          const [preparedRoomSongs, activeRoomMembers, roomSessions] = await Promise.all([
+            supabase.from('room_songs').select('room_id').in('room_id', ownedRoomIds).limit(500),
+            supabase.from('room_memberships').select('user_id').in('room_id', ownedRoomIds).eq('status', 'active').limit(500),
+            supabase.from('room_sessions').select('id').in('room_id', ownedRoomIds).limit(500),
+          ])
+          if (!alive) return
+          const setupErrorMessage = preparedRoomSongs.error?.message ?? activeRoomMembers.error?.message ?? roomSessions.error?.message
+          if (setupErrorMessage) { setError(setupErrorMessage); return }
+          const preparedRoomIds = new Set((preparedRoomSongs.data ?? []).map((song) => song.room_id))
+          const invitedMemberIds = new Set((activeRoomMembers.data ?? []).map((member) => member.user_id).filter((memberId) => memberId !== user.id))
+          setStats((current) => ({ ...current, preparedRooms: preparedRoomIds.size, invitedMembers: invitedMemberIds.size, sessions: roomSessions.data?.length ?? 0, setupRoomId: ownedRoomIds.find((roomId) => !preparedRoomIds.has(roomId)) ?? ownedRoomIds[0] ?? null, readyRoomId: ownedRoomIds.find((roomId) => preparedRoomIds.has(roomId)) ?? null }))
+        } catch (setupError) {
+          if (alive) setError(setupError instanceof Error ? setupError.message : 'Room setup details could not be loaded.')
+        } finally {
+          if (alive) setSetupLoaded(true)
         }
-        if (!alive) return
-        const allUpcoming = [...new Map([...(upcomingRooms.data ?? []), ...(memberRooms ?? [])].filter((room) => room.service_date !== null).map((room) => [room.id, room])).values()].sort((a, b) => (a.service_date ?? '').localeCompare(b.service_date ?? '')).slice(0, 10)
-        const hostIds = [...new Set(allUpcoming.map((room) => room.owner_id))]
-        const organizationIds = [...new Set(allUpcoming.flatMap((room) => room.organization_id ? [room.organization_id] : []))]
-        const [hostProfiles, organizations] = await Promise.all([
-          hostIds.length ? supabase.from('profiles').select('id,display_name,full_name').in('id', hostIds) : Promise.resolve({ data: [], error: null }),
-          organizationIds.length ? supabase.from('organizations').select('id,name').in('id', organizationIds) : Promise.resolve({ data: [], error: null }),
-        ])
-        if (!alive) return
-        const hostNames = new Map((hostProfiles.data ?? []).map((profile) => [profile.id, profile.display_name || profile.full_name || 'Room host']))
-        const organizationNames = new Map((organizations.data ?? []).map((organization) => [organization.id, organization.name]))
-        const enrichedUpcoming = allUpcoming.map((room) => ({ ...room, hostName: hostNames.get(room.owner_id) ?? 'Room host', organizationName: room.organization_id ? organizationNames.get(room.organization_id) ?? 'Organization room' : null }))
-        setStats((current) => ({ ...current, upcoming: enrichedUpcoming }))
       })()
 
       void (async () => {
-        const { data: memberships, error: membershipError } = await recentSessionMemberships
-        if (!alive) return
-        if (membershipError || !memberships?.length) { setActiveSessions([]); return }
-        const sessionIds = memberships.map((membership) => membership.session_id)
-        const { data: sessionRows, error: sessionError } = await supabase.from('room_sessions').select('id,room_id,host_id,title,status,started_at').in('id', sessionIds).order('started_at', { ascending: false }).limit(6)
-        if (!alive) return
-        if (sessionError || !sessionRows?.length) { setActiveSessions([]); return }
-        const roomIds = [...new Set(sessionRows.map((session) => session.room_id))]
-        const { data: sessionRooms, error: roomError } = await supabase.from('rooms').select('id,name').in('id', roomIds)
-        if (!alive || roomError) return
-        const roomNames = new Map((sessionRooms ?? []).map((room) => [room.id, room.name]))
-        const roles = new Map(memberships.map((membership) => [membership.session_id, membership.role]))
-        const sessionActivity: ActivityItem[] = sessionRows.map((session) => {
-          const host = session.host_id === user.id || roles.get(session.id) === 'host' || roles.get(session.id) === 'co_host'
-          const status = session.status === 'ended' ? 'Completed session' : session.status === 'paused' ? 'Paused session' : 'Live session'
-          return { id: `session-${session.id}`, title: session.title || 'Worship session', detail: `${roomNames.get(session.room_id) ?? 'Worship room'} · ${status}`, date: session.started_at, to: `/sessions/${session.id}/${host ? 'host' : 'display'}`, kind: 'session' }
-        })
-        const joinedSessionIds = new Set(memberships.filter((membership) => !membership.left_at).map((membership) => membership.session_id))
-        setActiveSessions(sessionActivity.filter((item) => joinedSessionIds.has(item.id.slice('session-'.length)) && (item.detail.includes('Live session') || item.detail.includes('Paused session'))))
-        setStats((current) => ({ ...current, recent: [...current.recent, ...sessionActivity].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) }))
+        try {
+          const { data: memberships, error: membershipError } = await activeRoomMemberships
+          if (!alive) return
+          let memberRooms: typeof upcomingRooms.data = []
+          const ownedIds = new Set((upcomingRooms.data ?? []).map((room) => room.id))
+          const roomIds = membershipError ? [] : [...new Set((memberships ?? []).map((membership) => membership.room_id))].filter((roomId) => !ownedIds.has(roomId))
+          if (roomIds.length) {
+            const result = await supabase.from('rooms').select('id,name,service_date,service_time,service_location,owner_id,organization_id').in('id', roomIds).is('archived_at', null).gte('service_date', today).order('service_date').limit(10)
+            if (!result.error) memberRooms = result.data
+          }
+          if (!alive) return
+          const allUpcoming = [...new Map([...(upcomingRooms.data ?? []), ...(memberRooms ?? [])].filter((room) => room.service_date !== null).map((room) => [room.id, room])).values()].sort((a, b) => (a.service_date ?? '').localeCompare(b.service_date ?? '')).slice(0, 10)
+          const hostIds = [...new Set(allUpcoming.map((room) => room.owner_id))]
+          const organizationIds = [...new Set(allUpcoming.flatMap((room) => room.organization_id ? [room.organization_id] : []))]
+          const [hostProfiles, organizations] = await Promise.all([
+            hostIds.length ? supabase.from('profiles').select('id,display_name,full_name').in('id', hostIds) : Promise.resolve({ data: [], error: null }),
+            organizationIds.length ? supabase.from('organizations').select('id,name').in('id', organizationIds) : Promise.resolve({ data: [], error: null }),
+          ])
+          if (!alive) return
+          const hostNames = new Map((hostProfiles.data ?? []).map((profile) => [profile.id, profile.display_name || profile.full_name || 'Room host']))
+          const organizationNames = new Map((organizations.data ?? []).map((organization) => [organization.id, organization.name]))
+          const enrichedUpcoming = allUpcoming.map((room) => ({ ...room, hostName: hostNames.get(room.owner_id) ?? 'Room host', organizationName: room.organization_id ? organizationNames.get(room.organization_id) ?? 'Organization room' : null }))
+          setStats((current) => ({ ...current, upcoming: enrichedUpcoming }))
+        } catch (upcomingError) {
+          if (alive) setError(upcomingError instanceof Error ? upcomingError.message : 'Upcoming services could not be loaded.')
+        }
       })()
 
       void (async () => {
@@ -341,25 +356,85 @@ export function DashboardPage() {
         const { data: favoriteRows } = await supabase.from('songs').select('id,title,artist,original_key').in('id', favoriteIds).is('deleted_at', null)
         if (!alive || !favoriteRows) return
         setFavoriteSongs(favoriteIds.map((favoriteId) => favoriteRows.find((song) => song.id === favoriteId)).filter((song): song is NonNullable<typeof song> => Boolean(song)))
-      })()
+      })().catch((favoriteError: unknown) => {
+        if (alive) setError(favoriteError instanceof Error ? favoriteError.message : 'Favorite songs could not be loaded.')
+      })
     }
     void load()
     return () => { alive = false }
   }, [homeRefreshToken, user])
   useEffect(() => {
+    if (!supabase || !user) return
+    let alive = true
+    async function refreshSessionActivity() {
+      try {
+        const { data: memberships, error: membershipError } = await supabase!.from('room_session_members').select('session_id,role,left_at').eq('user_id', user!.id).order('joined_at', { ascending: false }).limit(6)
+        if (!alive) return
+        if (membershipError || !memberships?.length) { setActiveSessions([]); return }
+        const sessionIds = memberships.map((membership) => membership.session_id)
+        const { data: sessionRows, error: sessionError } = await supabase!.from('room_sessions').select('id,room_id,host_id,title,status,started_at').in('id', sessionIds).order('started_at', { ascending: false }).limit(6)
+        if (!alive) return
+        if (sessionError || !sessionRows?.length) { setActiveSessions([]); return }
+        const roomIds = [...new Set(sessionRows.map((session) => session.room_id))]
+        const { data: sessionRooms, error: roomError } = await supabase!.from('rooms').select('id,name').in('id', roomIds)
+        if (!alive || roomError) return
+        const roomNames = new Map((sessionRooms ?? []).map((room) => [room.id, room.name]))
+        const roles = new Map(memberships.map((membership) => [membership.session_id, membership.role]))
+        const sessionActivity: ActivityItem[] = sessionRows.map((session) => {
+          const host = session.host_id === user!.id || roles.get(session.id) === 'host' || roles.get(session.id) === 'co_host'
+          const status = session.status === 'ended' ? 'Completed session' : session.status === 'paused' ? 'Paused session' : 'Live session'
+          return { id: `session-${session.id}`, title: session.title || 'Worship session', detail: `${roomNames.get(session.room_id) ?? 'Worship room'} · ${status}`, date: session.started_at, to: `/sessions/${session.id}/${host ? 'host' : 'display'}`, kind: 'session' }
+        })
+        const joinedSessionIds = new Set(memberships.filter((membership) => !membership.left_at).map((membership) => membership.session_id))
+        setActiveSessions(sessionActivity.filter((item) => joinedSessionIds.has(item.id.slice('session-'.length)) && (item.detail.includes('Live session') || item.detail.includes('Paused session'))))
+        setStats((current) => ({ ...current, recent: [...current.recent.filter((item) => item.kind !== 'session'), ...sessionActivity].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) }))
+      } catch (sessionError) {
+        if (alive) setError(sessionError instanceof Error ? sessionError.message : 'Live-session activity could not be loaded.')
+      }
+    }
+    void refreshSessionActivity()
+    return () => { alive = false }
+  }, [sessionActivityRefreshToken, user])
+  useEffect(() => {
     if (!supabase || !user?.id) return
     const client = supabase
     let realtimeReady = false
-    const refreshHome = () => setHomeRefreshToken((current) => current + 1)
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refreshLiveActivity = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined
+        setSessionActivityRefreshToken((current) => current + 1)
+      }, 300)
+    }
+    const scheduleFallbackRefresh = () => {
+      if (realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (!realtimeReady && document.visibilityState === 'visible') refreshLiveActivity()
+        scheduleFallbackRefresh()
+      }, 30_000 + Math.random() * 15_000)
+    }
     const channel = client.channel(`dashboard-live-sessions:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions' }, refreshHome)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_session_members', filter: `user_id=eq.${user.id}` }, refreshHome)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions' }, refreshLiveActivity)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_session_members', filter: `user_id=eq.${user.id}` }, refreshLiveActivity)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refreshHome() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallbackRefresh()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refreshHome() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallbackRefresh()
+    return () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [user?.id])
   async function confirmSignOut() {
     if (loggingOut) return
@@ -380,7 +455,7 @@ export function DashboardPage() {
   const showSetupChecklist = !loading && setupLoaded && completedSetupSteps < 4
   const setupRoomId = stats.setupRoomId ?? stats.readyRoomId
   const preparedRoomId = stats.readyRoomId ?? setupRoomId
-  return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" /><span><b>PRAISELY</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" fetchPriority="high" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert">{error}</div>}
+  return <main className="dashboard-page"><header className="dashboard-topbar"><Link className="dashboard-brand" to="/" aria-label="PRAISELY home"><img src="/praisely-app-icon-v5-512.png" alt="" /><span><b>PRAISELY</b><small>Worship workspace</small></span></Link><div className="dashboard-topbar-context"><span>YOUR TEAM, IN STEP</span><b>Workspace</b></div><div className="dashboard-account"><Link className="dashboard-user-link" to="/profile" aria-label="Your profile"><span className="dashboard-user-avatar">{avatarUrl ? <img src={avatarUrl} alt="" decoding="async" fetchPriority="high" /> : (name || 'P').trim().charAt(0).toUpperCase()}</span><span className="dashboard-user-copy"><b>{name || 'Profile'}</b><small>Account settings</small></span></Link>{user?.app_metadata.platform_role === 'super_admin' && <Link className="dashboard-admin-link" to="/admin"><ShieldAlert size={14} /> Admin</Link>}<button className="dashboard-signout" onClick={() => { setLogoutError(''); setConfirmLogout(true) }} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div></header><div className="dashboard-content"><section className="dashboard-welcome"><div><p className="eyebrow"><span className="eyebrow-dot" /> YOUR WORSHIP WORKSPACE</p><h1>Welcome, {name || 'friend'}.</h1><p>{date} · Prepare your set and bring your team together.</p></div><ButtonLink to="/rooms/create" size="lg"><Radio size={16} /> Create a room</ButtonLink></section>{error && <div className="song-error" role="alert"><span>{error}</span><button type="button" onClick={() => { setError(''); setLoading(true); setHomeRefreshToken((current) => current + 1) }}>Try again</button></div>}
 
      <div className="dashboard-quick-actions"><ButtonLink to="/songs/create"><Music2 size={16} /> Create a song <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/scan" variant="secondary"><QrCode size={15} /> Scan an invite <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/songs" variant="secondary">Song library <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/organizations" variant="secondary"><Building2 size={15} /> Organizations <ArrowUpRight size={14} /></ButtonLink><ButtonLink to="/settings" variant="ghost"><Guitar size={15} /> Display settings <ArrowUpRight size={14} /></ButtonLink></div>
      {activeSessions.length > 0 && <section className="dashboard-live-now" aria-labelledby="dashboard-live-now-title"><header><div><p className="eyebrow">HAPPENING NOW</p><h2 id="dashboard-live-now-title">Return to a live session.</h2></div><span>{activeSessions.length} active</span></header><div>{activeSessions.map((session) => <Link to={session.to} key={session.id}><span className={`dashboard-live-status${session.detail.includes("Paused session") ? " is-paused" : ""}`}>{session.detail.includes("Paused session") ? "PAUSED" : "LIVE"}</span><b>{session.title}</b><small>{session.detail}</small><ArrowUpRight size={15} /></Link>)}</div></section>}
@@ -414,44 +489,75 @@ export function ServiceCalendarPage() {
     const requestId = ++calendarRequest.current
     if (showLoading) { setLoading(true); setError('') }
     if (!supabase || !user) { setError('Sign in to view your service calendar.'); setLoading(false); return }
-    const [memberships, ownedRooms] = await Promise.all([
-      supabase.from('room_memberships').select('room_id,role,co_host_permissions').eq('user_id', user.id).eq('status', 'active'),
-      supabase.from('rooms').select('id,name,service_date,service_time,service_location,organization_id').eq('owner_id', user.id).is('archived_at', null),
-    ])
-    if (requestId !== calendarRequest.current) return
-    if (memberships.error) { setError(memberships.error.message); setLoading(false); return }
-    if (ownedRooms.error) { setError(ownedRooms.error.message); setLoading(false); return }
-    const ownedIds = new Set((ownedRooms.data ?? []).map((room) => room.id))
-    const memberRoomIds = [...new Set((memberships.data ?? []).map((membership) => membership.room_id))].filter((roomId) => !ownedIds.has(roomId))
-    const memberRooms = memberRoomIds.length ? await supabase.from('rooms').select('id,name,service_date,service_time,service_location,organization_id').in('id', memberRoomIds).is('archived_at', null) : { data: [], error: null }
-    if (requestId !== calendarRequest.current) return
-    if (memberRooms.error) { setError(memberRooms.error.message); setLoading(false); return }
-    const allRooms = [...(ownedRooms.data ?? []), ...(memberRooms.data ?? [])]
-    const organizationIds = [...new Set(allRooms.flatMap((room) => room.organization_id ? [room.organization_id] : []))]
-    const organizations = organizationIds.length ? await supabase.from('organizations').select('id,name').in('id', organizationIds) : { data: [], error: null }
-    if (requestId !== calendarRequest.current) return
-    const orgNames = new Map((organizations.data ?? []).map((organization) => [organization.id, organization.name]))
-    const enrichedRooms = allRooms.map((room) => ({ id: room.id, name: room.name, service_date: room.service_date, service_time: room.service_time, service_location: room.service_location, organizationName: room.organization_id ? orgNames.get(room.organization_id) ?? null : null }))
-    setRooms(enrichedRooms.filter((room): room is typeof room & { service_date: string } => Boolean(room.service_date && room.service_date >= firstDate && room.service_date <= lastDate)))
-    const managerIds = new Set([...ownedIds, ...(memberships.data ?? []).filter((membership) => membership.role === 'host' || (membership.role === 'co_host' && Boolean((membership.co_host_permissions as { manage_members?: boolean } | null)?.manage_members))).map((membership) => membership.room_id)])
-    setManageableRooms(enrichedRooms.filter((room) => managerIds.has(room.id)).map(({ id, name, service_time, service_location, organizationName }) => ({ id, name, service_time, service_location, organizationName })))
-    setLoading(false)
+    try {
+      const [memberships, ownedRooms] = await Promise.all([
+        supabase.from('room_memberships').select('room_id,role,co_host_permissions').eq('user_id', user.id).eq('status', 'active'),
+        supabase.from('rooms').select('id,name,service_date,service_time,service_location,organization_id').eq('owner_id', user.id).is('archived_at', null),
+      ])
+      if (requestId !== calendarRequest.current) return
+      if (memberships.error) { setError(memberships.error.message); return }
+      if (ownedRooms.error) { setError(ownedRooms.error.message); return }
+      const ownedIds = new Set((ownedRooms.data ?? []).map((room) => room.id))
+      const memberRoomIds = [...new Set((memberships.data ?? []).map((membership) => membership.room_id))].filter((roomId) => !ownedIds.has(roomId))
+      const memberRooms = memberRoomIds.length ? await supabase.from('rooms').select('id,name,service_date,service_time,service_location,organization_id').in('id', memberRoomIds).is('archived_at', null) : { data: [], error: null }
+      if (requestId !== calendarRequest.current) return
+      if (memberRooms.error) { setError(memberRooms.error.message); return }
+      const allRooms = [...(ownedRooms.data ?? []), ...(memberRooms.data ?? [])]
+      const organizationIds = [...new Set(allRooms.flatMap((room) => room.organization_id ? [room.organization_id] : []))]
+      const organizations = organizationIds.length ? await supabase.from('organizations').select('id,name').in('id', organizationIds) : { data: [], error: null }
+      if (requestId !== calendarRequest.current) return
+      const orgNames = new Map((organizations.data ?? []).map((organization) => [organization.id, organization.name]))
+      const enrichedRooms = allRooms.map((room) => ({ id: room.id, name: room.name, service_date: room.service_date, service_time: room.service_time, service_location: room.service_location, organizationName: room.organization_id ? orgNames.get(room.organization_id) ?? null : null }))
+      setRooms(enrichedRooms.filter((room): room is typeof room & { service_date: string } => Boolean(room.service_date && room.service_date >= firstDate && room.service_date <= lastDate)))
+      const managerIds = new Set([...ownedIds, ...(memberships.data ?? []).filter((membership) => membership.role === 'host' || (membership.role === 'co_host' && Boolean((membership.co_host_permissions as { manage_members?: boolean } | null)?.manage_members))).map((membership) => membership.room_id)])
+      setManageableRooms(enrichedRooms.filter((room) => managerIds.has(room.id)).map(({ id, name, service_time, service_location, organizationName }) => ({ id, name, service_time, service_location, organizationName })))
+    } catch (loadError) {
+      if (requestId === calendarRequest.current) setError(loadError instanceof Error ? loadError.message : 'Could not load your service calendar. Check your connection and try again.')
+    } finally {
+      if (requestId === calendarRequest.current) setLoading(false)
+    }
   }, [firstDate, lastDate, user])
   useEffect(() => { setSelectedDate(firstDate); void loadCalendar(true) }, [firstDate, loadCalendar])
   useEffect(() => {
     if (!supabase || !user?.id) return
     const client = supabase
     let realtimeReady = false
-    const refresh = () => { void loadCalendar(false) }
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refresh = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined
+        void loadCalendar(false)
+      }, 250)
+    }
+    const scheduleFallback = () => {
+      if (realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (!realtimeReady && document.visibilityState === 'visible') refresh()
+        scheduleFallback()
+      }, 30_000 + Math.random() * 15_000)
+    }
     const channel = client.channel(`service-calendar:${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `user_id=eq.${user.id}` }, refresh)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; refresh() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) refresh() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [loadCalendar, user?.id])
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
   const firstWeekday = new Date(year, monthIndex, 1).getDay()
@@ -464,19 +570,25 @@ export function ServiceCalendarPage() {
   async function scheduleExistingRoom() {
     if (!supabase || !roomToSchedule || savingSchedule) return
     setSavingSchedule(true); setError('')
+    try {
     const { data: canManage, error: permissionError } = await supabase.rpc('can_room_permission', { target_room: roomToSchedule, permission_key: 'manage_members' })
     if (permissionError || !canManage) { setError(permissionError?.message ?? 'You do not have permission to change that room’s service date.'); setSavingSchedule(false); return }
     const { error: updateError } = await supabase.from('rooms').update({ service_date: selectedDate }).eq('id', roomToSchedule)
     if (updateError) { setError(updateError.message); setSavingSchedule(false); return }
     const room = manageableRooms.find((item) => item.id === roomToSchedule)
     if (room) setRooms((current) => [...current.filter((item) => item.id !== roomToSchedule), { ...room, service_date: selectedDate }])
-    setRoomToSchedule(''); setSavingSchedule(false)
+      setRoomToSchedule('')
+    } catch (scheduleError) {
+      setError(scheduleError instanceof Error ? scheduleError.message : 'Could not schedule this room. Check your connection and try again.')
+    } finally {
+      setSavingSchedule(false)
+    }
   }
   function exportMonthCalendar() {
     downloadServiceCalendar(`praisely-services-${monthKey}.ics`, rooms)
   }
 
-  return <main className="song-page"><ProfileTopbar current="Service calendar" /><div className="song-content service-calendar-page"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM SCHEDULE</p><h1>Service calendar.</h1><p className="song-subtitle">See the upcoming service dates for rooms you host or belong to.</p>{error && <p className="song-error" role="alert">{error}</p>}<section className="service-calendar-card"><header><div><span className="panel-step">SCHEDULE</span><h2>{monthLabel}</h2></div><div className="service-calendar-nav"><button className="round-control" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft size={17} /></button><button className="button button-secondary" onClick={goToCurrentMonth}>Today</button><button className="round-control" aria-label="Next month" onClick={() => shiftMonth(1)}><ChevronRight size={17} /></button><button className="button button-ghost" disabled={!rooms.length} onClick={exportMonthCalendar}><Download size={14} /> Export month</button></div></header><div className="service-calendar-layout"><div className="service-calendar-grid" aria-label={monthLabel}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span className="service-calendar-weekday" key={day}>{day}</span>)}{calendarCells.map((day, index) => day ? <button key={day} className={`service-calendar-day${selectedDate === localDateKey(new Date(year, monthIndex, day)) ? ' selected' : ''}${roomByDate.has(localDateKey(new Date(year, monthIndex, day))) ? ' has-service' : ''}`} aria-pressed={selectedDate === localDateKey(new Date(year, monthIndex, day))} aria-label={`${new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(year, monthIndex, day))}${roomByDate.has(localDateKey(new Date(year, monthIndex, day))) ? `, ${roomByDate.get(localDateKey(new Date(year, monthIndex, day)))?.length} services` : ''}`} onClick={() => setSelectedDate(localDateKey(new Date(year, monthIndex, day)))}><span>{day}</span>{roomByDate.has(localDateKey(new Date(year, monthIndex, day))) && <i>{roomByDate.get(localDateKey(new Date(year, monthIndex, day)))?.length}</i>}</button> : <span className="service-calendar-empty-cell" key={`empty-${index}`} />)}</div><aside className="service-calendar-agenda"><p className="panel-step">SELECTED DATE</p><h3>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>{loading ? <div className="song-loading"><LoaderCircle className="spin" size={16} /> Loading dates…</div> : selectedRooms.length ? <div className="service-calendar-events">{selectedRooms.map((room) => <Link key={room.id} to={`/rooms/${room.id}`}><span className="service-calendar-event-icon"><Radio size={15} /></span><span><b>{room.name}</b><small>{[room.organizationName || 'Worship team', room.service_time ? new Date(`1970-01-01T${room.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', room.service_location || ''].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={14} /></Link>)}</div> : <div className="service-calendar-no-events"><CalendarDays size={18} /><p>No service is scheduled for this date.</p><Link to="/rooms">View your rooms <ArrowUpRight size={13} /></Link></div>}{manageableRooms.length > 0 && <form className="service-calendar-schedule-form" onSubmit={(event) => { event.preventDefault(); void scheduleExistingRoom() }}><label><span>Schedule an existing room</span><select value={roomToSchedule} onChange={(event) => setRoomToSchedule(event.target.value)}><option value="">Choose a room</option>{manageableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}{room.organizationName ? ` · ${room.organizationName}` : ""}</option>)}</select></label><button className="button button-secondary" disabled={!roomToSchedule || savingSchedule}>{savingSchedule ? <LoaderCircle className="spin" size={13} /> : <CalendarDays size={13} />} Schedule for this day</button></form>}<Link className="button button-secondary service-calendar-create-room" to={`/rooms/create?service_date=${selectedDate}`}><Radio size={14} /> Create room for this day</Link></aside></div></section><p className="service-calendar-note">Dates follow your device’s local calendar. Select a day to open its room.</p></div></main>
+  return <main className="song-page"><ProfileTopbar current="Service calendar" /><div className="song-content service-calendar-page"><Link className="song-back" to="/dashboard"><ArrowLeft size={14} /> Workspace</Link><p className="eyebrow"><span className="eyebrow-dot" /> WORSHIP TEAM SCHEDULE</p><h1>Service calendar.</h1><p className="song-subtitle">See the upcoming service dates for rooms you host or belong to.</p>{error && <div className="song-error" role="alert">{error}<button type="button" disabled={loading} onClick={() => void loadCalendar(true)}>Try again</button></div>}<section className="service-calendar-card"><header><div><span className="panel-step">SCHEDULE</span><h2>{monthLabel}</h2></div><div className="service-calendar-nav"><button className="round-control" aria-label="Previous month" onClick={() => shiftMonth(-1)}><ChevronLeft size={17} /></button><button className="button button-secondary" onClick={goToCurrentMonth}>Today</button><button className="round-control" aria-label="Next month" onClick={() => shiftMonth(1)}><ChevronRight size={17} /></button><button className="button button-ghost" disabled={!rooms.length} onClick={exportMonthCalendar}><Download size={14} /> Export month</button></div></header><div className="service-calendar-layout"><div className="service-calendar-grid" aria-label={monthLabel}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span className="service-calendar-weekday" key={day}>{day}</span>)}{calendarCells.map((day, index) => day ? <button key={day} className={`service-calendar-day${selectedDate === localDateKey(new Date(year, monthIndex, day)) ? ' selected' : ''}${roomByDate.has(localDateKey(new Date(year, monthIndex, day))) ? ' has-service' : ''}`} aria-pressed={selectedDate === localDateKey(new Date(year, monthIndex, day))} aria-label={`${new Intl.DateTimeFormat(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(year, monthIndex, day))}${roomByDate.has(localDateKey(new Date(year, monthIndex, day))) ? `, ${roomByDate.get(localDateKey(new Date(year, monthIndex, day)))?.length} services` : ''}`} onClick={() => setSelectedDate(localDateKey(new Date(year, monthIndex, day)))}><span>{day}</span>{roomByDate.has(localDateKey(new Date(year, monthIndex, day))) && <i>{roomByDate.get(localDateKey(new Date(year, monthIndex, day)))?.length}</i>}</button> : <span className="service-calendar-empty-cell" key={`empty-${index}`} />)}</div><aside className="service-calendar-agenda"><p className="panel-step">SELECTED DATE</p><h3>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>{loading ? <div className="song-loading"><LoaderCircle className="spin" size={16} /> Loading dates…</div> : selectedRooms.length ? <div className="service-calendar-events">{selectedRooms.map((room) => <Link key={room.id} to={`/rooms/${room.id}`}><span className="service-calendar-event-icon"><Radio size={15} /></span><span><b>{room.name}</b><small>{[room.organizationName || 'Worship team', room.service_time ? new Date(`1970-01-01T${room.service_time.slice(0, 5)}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', room.service_location || ''].filter(Boolean).join(' · ')}</small></span><ArrowUpRight size={14} /></Link>)}</div> : <div className="service-calendar-no-events"><CalendarDays size={18} /><p>No service is scheduled for this date.</p><Link to="/rooms">View your rooms <ArrowUpRight size={13} /></Link></div>}{manageableRooms.length > 0 && <form className="service-calendar-schedule-form" onSubmit={(event) => { event.preventDefault(); void scheduleExistingRoom() }}><label><span>Schedule an existing room</span><select value={roomToSchedule} onChange={(event) => setRoomToSchedule(event.target.value)}><option value="">Choose a room</option>{manageableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}{room.organizationName ? ` · ${room.organizationName}` : ""}</option>)}</select></label><button className="button button-secondary" disabled={!roomToSchedule || savingSchedule}>{savingSchedule ? <LoaderCircle className="spin" size={13} /> : <CalendarDays size={13} />} Schedule for this day</button></form>}<Link className="button button-secondary service-calendar-create-room" to={`/rooms/create?service_date=${selectedDate}`}><Radio size={14} /> Create room for this day</Link></aside></div></section><p className="service-calendar-note">Dates follow your device’s local calendar. Select a day to open its room.</p></div></main>
 }
 
 function localDateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }

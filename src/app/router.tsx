@@ -3,13 +3,12 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Building2, Guitar, House, MonitorPlay, Music2, Radio, RefreshCw, Smartphone, UsersRound } from 'lucide-react'
 import { ButtonLink } from '../components/ui/button'
 import { LoadingEqualizer } from '../components/ui/loading-equalizer'
-import { AppShell } from '../components/shared/app-shell'
 import { PwaStatus } from '../components/shared/pwa-status'
 import { InstallAppButton } from '../components/shared/install-app-button'
+import { CookieConsent, openCookieSettings } from '../components/shared/cookie-consent'
 import { AuthProvider, useAuth } from '../features/auth/auth-provider'
 import { ProtectedRoute } from '../features/auth/protected-route'
 
-const isSupabaseConfigured = Boolean(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY)
 const LoginPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.LoginPage })))
 const RegisterPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.RegisterPage })))
 const ForgotPasswordPage = lazy(() => import('../features/auth/auth-pages').then((module) => ({ default: module.ForgotPasswordPage })))
@@ -45,6 +44,7 @@ const AdminPage = lazy(() => import('../features/admin/admin-page').then((module
 const PlatformNotePopup = lazy(() => import('../features/admin/platform-note-popup').then((module) => ({ default: module.PlatformNotePopup })))
 const TermsPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.TermsPage })))
 const PrivacyPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.PrivacyPage })))
+const CookiePolicyPage = lazy(() => import('../features/legal/legal-pages').then((module) => ({ default: module.CookiePolicyPage })))
 
 function HomePage() {
   return (
@@ -118,7 +118,7 @@ function HomePage() {
         </div>
       </section>
       <section className="landing-cta"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR NEXT SERVICE STARTS HERE</span><h2>Make the next set<br />easier to lead.</h2><p>Bring the songs, the team, and the moment into step.</p><ButtonLink to="/register" size="lg">Create your workspace <ArrowRight size={16} /></ButtonLink></section>
-      <footer className="landing-footer"><span>PRAISELY</span><span>For the team behind the song.</span><nav className="landing-footer-links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></nav></footer>
+      <footer className="landing-footer"><span>PRAISELY</span><span>For the team behind the song.</span><nav className="landing-footer-links"><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link><Link to="/cookies">Cookies</Link><button type="button" onClick={openCookieSettings}>Cookie settings</button></nav></footer>
     </main>
   )
 }
@@ -128,11 +128,9 @@ function HomeRoute() {
   return isStandalone ? <Navigate to="/login" replace /> : <HomePage />
 }
 
-function FoundationPage({ title }: { title: string }) {
-  return <AppShell><section className="foundation-page"><Link className="back-link" to="/"><ArrowLeft size={15} /> Back to home</Link><div className="foundation-mark"><Guitar size={23} /></div><p className="eyebrow">PRAISELY FOUNDATION</p><h1>{title}</h1><p>This route is in place for the next implementation phase. No account or backend action is simulated here.</p><div className={`setup-status ${isSupabaseConfigured ? 'configured' : ''}`}><span />{isSupabaseConfigured ? 'Supabase environment values detected' : 'Supabase connection is not configured yet'}</div><ButtonLink to="/" variant="secondary">Return to PRAISELY</ButtonLink></section></AppShell>
+function RoutePage() {
+  return <main className="not-found-page"><section className="not-found-card"><Link className="back-link" to="/"><ArrowLeft size={15} /> Back to home</Link><img src="/praisely-app-icon-v5-192.png" alt="" /><p className="eyebrow"><span className="eyebrow-dot" /> PAGE NOT FOUND</p><h1>This page went<br /><em>off the set list.</em></h1><p className="not-found-copy">The link may be old or the address may have a typo. Choose a section below to keep going.</p><div className="not-found-links"><Link to="/dashboard"><House size={16} /> Home</Link><Link to="/songs"><Music2 size={16} /> Song library</Link><Link to="/rooms"><UsersRound size={16} /> Rooms</Link><Link to="/sessions"><Radio size={16} /> Sessions</Link><Link to="/organizations"><Building2 size={16} /> Organizations</Link></div><ButtonLink to="/login" variant="secondary">Sign in to Praisely</ButtonLink></section></main>
 }
-
-function RoutePage({ title }: { title: string }) { return <FoundationPage title={title} /> }
 
 function prefetchRoute(path: string) {
   if (path === '/dashboard' || path === '/profile') void import('../features/profile/profile-pages')
@@ -158,7 +156,7 @@ function MobileBottomNav() {
   return <nav className="mobile-bottom-nav" aria-label="Main navigation">{items.map(({ to, label, icon: Icon }) => { const active = pathname === to || pathname.startsWith(`${to}/`); const prefetch = () => prefetchRoute(to); return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onPointerEnter={prefetch} onFocus={prefetch} onTouchStart={prefetch}><Icon size={18} strokeWidth={active ? 2.2 : 1.7} /><span>{label}</span></Link> })}</nav>
 }
 
-function RootLayout() { return <><Outlet /><MobileBottomNav /><Suspense fallback={null}><PlatformNotePopup /></Suspense></> }
+function RootLayout() { return <><Outlet /><MobileBottomNav /><CookieConsent /><Suspense fallback={null}><PlatformNotePopup /></Suspense></> }
 
 export const router = createBrowserRouter([
   { element: <RootLayout />, children: [
@@ -166,6 +164,7 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/terms', element: <TermsPage /> },
   { path: '/privacy', element: <PrivacyPage /> },
+  { path: '/cookies', element: <CookiePolicyPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
@@ -198,7 +197,7 @@ export const router = createBrowserRouter([
   { path: '/organizations/create', element: <ProtectedRoute><OrganizationCreatePage /></ProtectedRoute> },
   { path: '/organizations/:id/members', element: <ProtectedRoute><OrganizationMembersPage /></ProtectedRoute> },
   { path: '/organizations/:id', element: <ProtectedRoute><OrganizationDetailPage /></ProtectedRoute> },
-  { path: '*', element: <RoutePage title="Page not found" /> },
+  { path: '*', element: <RoutePage /> },
   ] },
 ])
 

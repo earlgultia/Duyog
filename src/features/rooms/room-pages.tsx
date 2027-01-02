@@ -161,14 +161,43 @@ export function RoomListPage() {
     if (!supabase || !user?.id) return
     const client = supabase
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    let alive = true
+    const refreshRooms = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined
+        if (alive) void load(false)
+      }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshRooms()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`room-list-memberships:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships' }, () => { void load(false) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `user_id=eq.${user.id}` }, refreshRooms)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void load(false) }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void load(false) }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [load, user?.id])
   const activeRooms = rooms.filter((room) => room.owner_id === user?.id || room.membershipStatus === 'active')
   const organizationRooms = rooms.filter((room) => room.owner_id !== user?.id && room.visibility === 'organization' && Boolean(room.organization_id) && room.membershipStatus === null)
@@ -271,6 +300,8 @@ function RoomServiceDateEditor({ roomId, roomName, serviceDate, serviceTime, ser
   const [hasRoomManagePermission, setHasRoomManagePermission] = useState(false)
   const [saving, setSaving] = useState(false)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [settingsExpanded, setSettingsExpanded] = useState(false)
+  const [activityExpanded, setActivityExpanded] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   useEffect(() => { setDate(serviceDate ?? ''); setTime(serviceTime?.slice(0, 5) ?? ''); setLocation(serviceLocation ?? '') }, [serviceDate, serviceTime, serviceLocation])
@@ -321,7 +352,7 @@ function RoomServiceDateEditor({ roomId, roomName, serviceDate, serviceTime, ser
   const canManageRoom = canManage && hasRoomManagePermission
   const canEditService = canManageRoom && !archivedAt
   const scheduleSummary = [date ? new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { dateStyle: 'full' }) : '', time ? new Date(`1970-01-01T${time}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '', location.trim()].filter(Boolean).join(' · ')
-  return <><form id="room-service-date-editor" className="room-service-date" onSubmit={(event) => void save(event)}><div><span className="panel-step">{archivedAt ? 'ARCHIVED ROOM' : 'NEXT SERVICE'}</span><small>{archivedAt ? `Archived ${new Date(archivedAt).toLocaleDateString()}. Restore this room to edit it.` : scheduleSummary || (canManageRoom ? 'Add service details so your team can plan ahead.' : 'No service date scheduled.')}</small>{serviceDate && <button type="button" className="button button-ghost room-add-calendar" onClick={() => downloadServiceCalendar(`praisely-service-${roomId}.ics`, [{ id: roomId, name: roomName, service_date: serviceDate, service_time: serviceTime ?? null, service_location: serviceLocation ?? null }], `${roomName} service`)}><CalendarDays size={13} /> Add to calendar</button>}</div>{canEditService && <div className="room-service-edit-fields"><label><span>Date</span><input aria-label="Next service date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label><span>Time</span><input aria-label="Service time" type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><label><span>Location</span><input aria-label="Service location" maxLength={180} value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Main sanctuary" /></label><button className="button button-secondary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={13} /> : 'Save details'}</button><button className="button button-ghost" type="button" disabled={(!date && !time && !location) || saving} onClick={() => { setDate(''); setTime(''); setLocation(''); setMessage(''); setError('') }}>Clear</button></div>}{canManageRoom && <button type="button" className="button button-ghost room-archive-toggle" disabled={saving} onClick={() => void toggleArchive()}>{saving ? <LoaderCircle className="spin" size={13} /> : null}{archivedAt ? 'Restore room' : 'Archive room'}</button>}{error && <small className="room-service-error">{error}</small>}{message && <small className="room-service-message">{message}</small>}</form><RoomActionConfirmDialog open={confirmArchive} title="Archive this room?" description={<>The playlist and session history for <strong>{roomName}</strong> will be kept. You can restore the room later.</>} confirmLabel="Archive room" busy={saving} error={error} onCancel={() => setConfirmArchive(false)} onConfirm={() => void updateArchive(new Date().toISOString())} /><details className="room-detail-dropdown"><summary><span><b>Room settings</b><small>Room details, access, and invitations</small></span><ChevronDown size={16} /></summary><RoomSettingsPanel roomId={roomId} canManage={canManageRoom && !archivedAt} /></details><details className="room-detail-dropdown"><summary><span><b>Room activity</b><small>Recent live sessions and recaps</small></span><ChevronDown size={16} /></summary><RoomSessionHistoryPanel roomId={roomId} /></details></>
+  return <><form id="room-service-date-editor" className="room-service-date" onSubmit={(event) => void save(event)}><div><span className="panel-step">{archivedAt ? 'ARCHIVED ROOM' : 'NEXT SERVICE'}</span><small>{archivedAt ? `Archived ${new Date(archivedAt).toLocaleDateString()}. Restore this room to edit it.` : scheduleSummary || (canManageRoom ? 'Add service details so your team can plan ahead.' : 'No service date scheduled.')}</small>{serviceDate && <button type="button" className="button button-ghost room-add-calendar" onClick={() => downloadServiceCalendar(`praisely-service-${roomId}.ics`, [{ id: roomId, name: roomName, service_date: serviceDate, service_time: serviceTime ?? null, service_location: serviceLocation ?? null }], `${roomName} service`)}><CalendarDays size={13} /> Add to calendar</button>}</div>{canEditService && <div className="room-service-edit-fields"><label><span>Date</span><input aria-label="Next service date" type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label><span>Time</span><input aria-label="Service time" type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><label><span>Location</span><input aria-label="Service location" maxLength={180} value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Main sanctuary" /></label><button className="button button-secondary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={13} /> : 'Save details'}</button><button className="button button-ghost" type="button" disabled={(!date && !time && !location) || saving} onClick={() => { setDate(''); setTime(''); setLocation(''); setMessage(''); setError('') }}>Clear</button></div>}{canManageRoom && <button type="button" className="button button-ghost room-archive-toggle" disabled={saving} onClick={() => void toggleArchive()}>{saving ? <LoaderCircle className="spin" size={13} /> : null}{archivedAt ? 'Restore room' : 'Archive room'}</button>}{error && <small className="room-service-error">{error}</small>}{message && <small className="room-service-message">{message}</small>}</form><RoomActionConfirmDialog open={confirmArchive} title="Archive this room?" description={<>The playlist and session history for <strong>{roomName}</strong> will be kept. You can restore the room later.</>} confirmLabel="Archive room" busy={saving} error={error} onCancel={() => setConfirmArchive(false)} onConfirm={() => void updateArchive(new Date().toISOString())} /><details className="room-detail-dropdown" onToggle={(event) => setSettingsExpanded(event.currentTarget.open)}><summary><span><b>Room settings</b><small>Room details, access, and invitations</small></span><ChevronDown size={16} /></summary>{settingsExpanded && <RoomSettingsPanel roomId={roomId} canManage={canManageRoom && !archivedAt} />}</details><details className="room-detail-dropdown" onToggle={(event) => setActivityExpanded(event.currentTarget.open)}><summary><span><b>Room activity</b><small>Recent live sessions and recaps</small></span><ChevronDown size={16} /></summary>{activityExpanded && <RoomSessionHistoryPanel roomId={roomId} />}</details></>
 }
 
 type RoomSettingsValues = { name: string; description: string; visibility: 'private' | 'organization'; requireApproval: boolean; invitationExpiryHours: number; organizationId: string | null }
@@ -372,34 +403,66 @@ function RoomSessionHistoryPanel({ roomId }: { roomId: string }) {
   const [canControlSession, setCanControlSession] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   useEffect(() => {
     if (!supabase) { setError('Connect Supabase to view room sessions.'); setLoading(false); return }
     const client = supabase
     let alive = true
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
     const load = async () => {
-      const [{ data, error: loadError }, { data: membership }, { data: room }] = await Promise.all([
-        client.from('room_sessions').select('id,host_id,title,status,started_at,ended_at').eq('room_id', roomId).order('started_at', { ascending: false }).limit(12),
-        user ? client.from('room_memberships').select('role,co_host_permissions').eq('room_id', roomId).eq('user_id', user.id).eq('status', 'active').maybeSingle() : Promise.resolve({ data: null }),
-        client.from('rooms').select('owner_id').eq('id', roomId).maybeSingle(),
-      ])
-      if (!alive) return
-      if (loadError) setError(loadError.message)
-      else { setSessions(data ?? []); setError('') }
-      setCanControlSession(Boolean(room?.owner_id === user?.id || membership?.role === 'host' || (membership?.role === 'co_host' && membership.co_host_permissions?.control_session)))
-      setLoading(false)
+      try {
+        const [{ data, error: loadError }, { data: membership }, { data: room }] = await Promise.all([
+          client.from('room_sessions').select('id,host_id,title,status,started_at,ended_at').eq('room_id', roomId).order('started_at', { ascending: false }).limit(12),
+          user ? client.from('room_memberships').select('role,co_host_permissions').eq('room_id', roomId).eq('user_id', user.id).eq('status', 'active').maybeSingle() : Promise.resolve({ data: null }),
+          client.from('rooms').select('owner_id').eq('id', roomId).maybeSingle(),
+        ])
+        if (!alive) return
+        if (loadError) setError(loadError.message)
+        else { setSessions(data ?? []); setError('') }
+        setCanControlSession(Boolean(room?.owner_id === user?.id || membership?.role === 'host' || (membership?.role === 'co_host' && membership.co_host_permissions?.control_session)))
+      } catch (loadError) {
+        if (alive) setError(loadError instanceof Error ? loadError.message : 'Room activity could not be loaded. Check your connection and try again.')
+      } finally {
+        if (alive) setLoading(false)
+      }
+    }
+    const refreshDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; void load() }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshDebounced()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
     }
     void load()
     const channel = client.channel(`room-history:${roomId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${roomId}` }, () => { void load() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${roomId}` }, refreshDebounced)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void load() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+          refreshDebounced()
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void load() }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
-  }, [roomId, user])
-  return <section className="room-session-history"><header><div><span className="panel-step">ROOM ACTIVITY</span><h2>Session history</h2></div><span>{sessions.length} recent</span></header>{error ? <small role="alert">{error}</small> : loading ? <small>Loading sessions…</small> : sessions.length ? <ul>{sessions.map((session) => { const canOpenController = session.host_id === user?.id || canControlSession; const destination = `/sessions/${session.id}/${canOpenController ? 'host' : 'display'}`; const action = session.status === 'ended' ? (canOpenController ? 'Review session' : 'View recap') : (canOpenController ? 'Open controls' : 'Open display'); return <li key={session.id}><span className={`session-status status-${session.status}`}>{session.status.toUpperCase()}</span><div><b>{session.title || 'Worship session'}</b><small>{new Date(session.started_at).toLocaleString()}{session.ended_at ? ` · ended ${new Date(session.ended_at).toLocaleTimeString()}` : ''}</small></div><Link className="button button-ghost" to={destination}>{action} <ArrowUpRight size={13} /></Link></li> })}</ul> : <p>No live sessions have been held in this room yet.</p>}</section>
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
+  }, [retryCount, roomId, user])
+  return <section className="room-session-history"><header><div><span className="panel-step">ROOM ACTIVITY</span><h2>Session history</h2></div><span>{sessions.length} recent</span></header>{error ? <><small role="alert">{error}</small><button type="button" className="button button-ghost" onClick={() => { setLoading(true); setError(''); setRetryCount((current) => current + 1) }}>Try again</button></> : loading ? <small>Loading sessions…</small> : sessions.length ? <ul>{sessions.map((session) => { const canOpenController = session.host_id === user?.id || canControlSession; const destination = `/sessions/${session.id}/${canOpenController ? 'host' : 'display'}`; const action = session.status === 'ended' ? (canOpenController ? 'Review session' : 'View recap') : (canOpenController ? 'Open controls' : 'Open display'); return <li key={session.id}><span className={`session-status status-${session.status}`}>{session.status.toUpperCase()}</span><div><b>{session.title || 'Worship session'}</b><small>{new Date(session.started_at).toLocaleString()}{session.ended_at ? ` · ended ${new Date(session.ended_at).toLocaleTimeString()}` : ''}</small></div><Link className="button button-ghost" to={destination}>{action} <ArrowUpRight size={13} /></Link></li> })}</ul> : <p>No live sessions have been held in this room yet.</p>}</section>
 }
 export function RoomDetailPage() {
   const { id = '' } = useParams()
@@ -416,77 +479,151 @@ export function RoomDetailPage() {
   const [leavingRoom, setLeavingRoom] = useState(false)
   const [roomAction, setRoomAction] = useState<'delete' | 'leave' | null>(null)
   const [error, setError] = useState('')
+  const loadSequence = useRef(0)
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current
     if (!supabase) { setError('Connect Supabase to open this room.'); setLoading(false); return }
     setLoading(true); setError('')
-    const [{ data: roomData, error: roomError }, { data: membersData, error: membersError }, { data: songsData, error: songsError }, { data: liveSession, error: liveSessionError }] = await Promise.all([
-      supabase.from('rooms').select('id,owner_id,name,description,visibility,require_approval,service_date,service_time,service_location,updated_at').eq('id', id).single(),
-      supabase.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at'),
-      supabase.from('room_songs').select('id,position,snapshot').eq('room_id', id).order('position'),
-      supabase.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle(),
-    ])
-    if (roomError || membersError || songsError || liveSessionError || !roomData) setError(roomError?.message ?? membersError?.message ?? songsError?.message ?? liveSessionError?.message ?? 'Room could not be found.')
-    else {
+    try {
+      const [{ data: roomData, error: roomError }, { data: membersData, error: membersError }, { data: songsData, error: songsError }, { data: liveSession, error: liveSessionError }] = await Promise.all([
+        supabase.from('rooms').select('id,owner_id,name,description,visibility,require_approval,service_date,service_time,service_location,updated_at').eq('id', id).single(),
+        supabase.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at'),
+        supabase.from('room_songs').select('id,position,snapshot').eq('room_id', id).order('position'),
+        supabase.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle(),
+      ])
+      if (requestId !== loadSequence.current) return
+      if (roomError || membersError || songsError || liveSessionError || !roomData) { setError(roomError?.message ?? membersError?.message ?? songsError?.message ?? liveSessionError?.message ?? 'Room could not be found.'); return }
       const memberIds = [...new Set((membersData ?? []).map((member) => member.user_id))]
-      const { data: profiles } = memberIds.length
-        ? await supabase.from('profiles').select('id,display_name,full_name,avatar_url').in('id', memberIds)
-        : { data: [] }
+      let profiles: Array<{ id: string; display_name: string | null; full_name: string | null; avatar_url: string | null }> = []
+      if (memberIds.length) {
+        try {
+          const { data } = await supabase.from('profiles').select('id,display_name,full_name,avatar_url').in('id', memberIds)
+          profiles = data ?? []
+        } catch { /* Member names and photos are optional for opening a room. */ }
+      }
+      if (requestId !== loadSequence.current) return
       setRoom(roomData)
       setSessionTitle(roomData.name)
       setMembers((membersData ?? []).map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
       setPlaylist(songsData ?? [])
       setActiveSession(liveSession)
+    } catch (loadError) {
+      if (requestId === loadSequence.current) setError(loadError instanceof Error ? loadError.message : 'Room could not be loaded. Check your connection and try again.')
+    } finally {
+      if (requestId === loadSequence.current) setLoading(false)
     }
-    setLoading(false)
   }, [id])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { loadSequence.current += 1 }
+  }, [load])
   useEffect(() => {
     if (!supabase || !id) return
     const client = supabase
     let alive = true
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refreshActiveSessionDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; void refreshActiveSession() }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshActiveSessionDebounced()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const refreshActiveSession = async () => {
-      const { data } = await client.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
-      if (alive) setActiveSession(data)
+      try {
+        const { data } = await client.from('room_sessions').select('id,host_id,status').eq('room_id', id).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
+        if (alive) setActiveSession(data)
+      } catch { /* Keep the current session card until the next update succeeds. */ }
     }
     const channel = client.channel(`room-session-status:${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${id}` }, () => { void refreshActiveSession() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${id}` }, refreshActiveSessionDebounced)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void refreshActiveSession() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+          refreshActiveSessionDebounced()
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void refreshActiveSession() }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [id])
   useEffect(() => {
     if (!supabase || !id) return
     const client = supabase
     let alive = true
     let membershipRealtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refreshRoomDataDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined
+        void refreshMembers()
+        void refreshPlaylist()
+      }, 250)
+    }
+    const scheduleFallback = () => {
+      if (!alive || membershipRealtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !membershipRealtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshRoomDataDebounced()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const refreshMembers = async () => {
-      const { data, error: memberError } = await client.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at')
-      if (!alive || memberError) return
-      const memberIds = [...new Set((data ?? []).map((member) => member.user_id))]
-      const { data: profiles } = memberIds.length
-        ? await client.from('profiles').select('id,display_name,full_name,avatar_url').in('id', memberIds)
-        : { data: [] }
-      if (alive) setMembers((data ?? []).map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
+      try {
+        const { data, error: memberError } = await client.from('room_memberships').select('id,user_id,role,status,created_at,co_host_permissions').eq('room_id', id).order('created_at')
+        if (!alive || memberError) return
+        const memberIds = [...new Set((data ?? []).map((member) => member.user_id))]
+        const { data: profiles } = memberIds.length
+          ? await client.from('profiles').select('id,display_name,full_name,avatar_url').in('id', memberIds)
+          : { data: [] }
+        if (alive) setMembers((data ?? []).map((member) => ({ ...member, ...profiles?.find((profile) => profile.id === member.user_id) })))
+      } catch { /* Keep the currently visible members during a transient network failure. */ }
     }
     const refreshPlaylist = async () => {
-      const { data, error: playlistError } = await client.from('room_songs').select('id,position,snapshot').eq('room_id', id).order('position')
-      if (alive && !playlistError) setPlaylist(data ?? [])
+      try {
+        const { data, error: playlistError } = await client.from('room_songs').select('id,position,snapshot').eq('room_id', id).order('position')
+        if (alive && !playlistError) setPlaylist(data ?? [])
+      } catch { /* Keep the current set visible until a later refresh succeeds. */ }
     }
     const channel = client.channel(`room-readiness:${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${id}` }, () => { void refreshMembers() })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_songs', filter: `room_id=eq.${id}` }, () => { void refreshPlaylist() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${id}` }, refreshRoomDataDebounced)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_songs', filter: `room_id=eq.${id}` }, refreshRoomDataDebounced)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { membershipRealtimeReady = true; void refreshMembers(); void refreshPlaylist() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') membershipRealtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          membershipRealtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+          refreshRoomDataDebounced()
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          membershipRealtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => {
-      if (!membershipRealtimeReady) { void refreshMembers(); void refreshPlaylist() }
-    }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [id])
   async function startSession() {
     if (!supabase || !room || startingSession) return
@@ -552,7 +689,7 @@ export function RoomDetailPage() {
     finally { setLeavingRoom(false) }
   }
   if (loading) return <div className="song-loading full-height"><LoaderCircle className="spin" size={19} /> Loading room…</div>
-  if (!room) return <main className="song-page"><RoomTopbar /><div className="song-content"><RoomError message={error || 'Room not found.'} /><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></div></main>
+  if (!room) return <main className="song-page"><RoomTopbar /><div className="song-content"><RoomError message={error || 'Room not found.'} /><button type="button" className="button button-secondary" disabled={loading} onClick={() => void load()}>{loading ? <LoaderCircle className="spin" size={14} /> : null} Try loading room again</button><ButtonLink to="/rooms" variant="secondary">Back to rooms</ButtonLink></div></main>
   const currentMembership = members.find((member) => member.user_id === user?.id && member.status === 'active')
   const isOwner = room.owner_id === user?.id
   const isHost = currentMembership?.role === 'host'
@@ -666,18 +803,53 @@ export function RoomPlaylistPage() {
     if (!supabase || !user?.id) return
     const client = supabase
     let realtimeReady = false
+    let disposed = false
+    let refreshQueued = false
+    let refreshTimer = 0
+    let fallbackTimer = 0
     const refreshPreferences = async () => {
-      const { data, error: preferenceError } = await client.from('song_transpositions').select('song_id,target_key').eq('user_id', user.id)
-      if (!preferenceError) setPreferredTransposeKeys(Object.fromEntries((data ?? []).map((preference) => [preference.song_id, preference.target_key])))
+      try {
+        const { data, error: preferenceError } = await client.from('song_transpositions').select('song_id,target_key').eq('user_id', user.id)
+        if (!disposed && !preferenceError) setPreferredTransposeKeys(Object.fromEntries((data ?? []).map((preference) => [preference.song_id, preference.target_key])))
+      } catch {
+        // Keep the last known keys; the Realtime event or next fallback can retry.
+      }
+    }
+    const queueRefresh = () => {
+      if (refreshQueued || disposed) return
+      refreshQueued = true
+      refreshTimer = window.setTimeout(() => {
+        refreshQueued = false
+        void refreshPreferences()
+      }, 100)
+    }
+    const scheduleFallback = () => {
+      window.clearTimeout(fallbackTimer)
+      if (disposed || realtimeReady || document.visibilityState !== 'visible' || !navigator.onLine) return
+      fallbackTimer = window.setTimeout(() => {
+        void refreshPreferences()
+        scheduleFallback()
+      }, 30_000 + Math.random() * 15_000)
     }
     const channel = client.channel(`room-playlist-keys:${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `user_id=eq.${user.id}` }, () => { void refreshPreferences() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'song_transpositions', filter: `user_id=eq.${user.id}` }, queueRefresh)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void refreshPreferences() }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') { realtimeReady = true; window.clearTimeout(fallbackTimer); queueRefresh() }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { realtimeReady = false; scheduleFallback() }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void refreshPreferences() }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    const handleVisibility = () => { if (document.visibilityState === 'visible') { if (realtimeReady) queueRefresh(); else { void refreshPreferences(); scheduleFallback() } } else window.clearTimeout(fallbackTimer) }
+    const handleOnline = () => { if (realtimeReady) queueRefresh(); else { void refreshPreferences(); scheduleFallback() } }
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('online', handleOnline)
+    void refreshPreferences()
+    return () => {
+      disposed = true
+      window.clearTimeout(refreshTimer)
+      window.clearTimeout(fallbackTimer)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('online', handleOnline)
+      void client.removeChannel(channel)
+    }
   }, [user?.id])
   useEffect(() => { itemsRef.current = items }, [items])
   useEffect(() => {
@@ -1213,21 +1385,49 @@ export function JoinRoomInvitationPage() {
     const userId = user.id
     let alive = true
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
     async function checkRequest() {
-      const { data, error: checkError } = await client.from('room_memberships').select('status').eq('room_id', roomId).eq('user_id', userId).maybeSingle()
-      if (!alive || checkError || !data) return
-      if (data.status === 'active') setStatus('active')
-      else if (data.status === 'revoked') setStatus('declined')
+      try {
+        const { data, error: checkError } = await client.from('room_memberships').select('status').eq('room_id', roomId).eq('user_id', userId).maybeSingle()
+        if (!alive || checkError || !data) return
+        if (data.status === 'active') setStatus('active')
+        else if (data.status === 'revoked') setStatus('declined')
+      } catch { /* A later realtime event or fallback check can recover. */ }
+    }
+    const refreshDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; void checkRequest() }, 150)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshDebounced()
+        scheduleFallback()
+      }, 12000 + Math.random() * 8000)
     }
     void checkRequest()
     const channel = client.channel(`join-request:${roomId}:${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${roomId}` }, () => { void checkRequest() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `user_id=eq.${userId}` }, refreshDebounced)
       .subscribe((channelStatus) => {
-        if (channelStatus === 'SUBSCRIBED') { realtimeReady = true; void checkRequest() }
-        else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') realtimeReady = false
+        if (channelStatus === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+          refreshDebounced()
+        } else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void checkRequest() }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [pendingCheckRetry, roomId, status, user?.id])
   useEffect(() => {
     if (status !== 'active' || !roomId || !user?.id || !supabase) return
@@ -1248,19 +1448,47 @@ export function JoinRoomInvitationPage() {
     const client = supabase
     let alive = true
     let realtimeReady = false
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
     const refreshSession = async () => {
-      const { data } = await client.from('room_sessions').select('id').eq('room_id', roomId).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
-      if (alive) setActiveSessionId(data?.id ?? null)
+      try {
+        const { data } = await client.from('room_sessions').select('id').eq('room_id', roomId).in('status', ['live', 'paused']).order('started_at', { ascending: false }).limit(1).maybeSingle()
+        if (alive) setActiveSessionId(data?.id ?? null)
+      } catch { /* Keep the current active-session card until the next update succeeds. */ }
+    }
+    const refreshDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; void refreshSession() }, 150)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshDebounced()
+        scheduleFallback()
+      }, 15000 + Math.random() * 15000)
     }
     void refreshSession()
     const channel = client.channel(`join-session:${roomId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${roomId}` }, () => { void refreshSession() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_sessions', filter: `room_id=eq.${roomId}` }, refreshDebounced)
       .subscribe((channelStatus) => {
-        if (channelStatus === 'SUBSCRIBED') { realtimeReady = true; void refreshSession() }
-        else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') realtimeReady = false
+        if (channelStatus === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+          refreshDebounced()
+        } else if (channelStatus === 'CHANNEL_ERROR' || channelStatus === 'TIMED_OUT' || channelStatus === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void refreshSession() }, 5000)
-    return () => { alive = false; window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [roomId, status])
 
   async function retryDeclinedRequest() {
@@ -1363,14 +1591,40 @@ export function RoomMembersPage() {
     if (!supabase || !id) return
     const client = supabase
     let realtimeReady = false
+    let alive = true
+    let refreshTimer: number | undefined
+    let fallbackTimer: number | undefined
+    const refreshMembersDebounced = () => {
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { refreshTimer = undefined; if (alive) void load(false) }, 200)
+    }
+    const scheduleFallback = () => {
+      if (!alive || realtimeReady || fallbackTimer !== undefined) return
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined
+        if (alive && !realtimeReady && document.visibilityState === 'visible' && navigator.onLine) refreshMembersDebounced()
+        scheduleFallback()
+      }, 30000 + Math.random() * 15000)
+    }
     const channel = client.channel(`room-memberships:${id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${id}` }, () => { void load(false) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'room_memberships', filter: `room_id=eq.${id}` }, refreshMembersDebounced)
       .subscribe((status) => {
-        if (status === 'SUBSCRIBED') { realtimeReady = true; void load(false) }
-        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') realtimeReady = false
+        if (status === 'SUBSCRIBED') {
+          realtimeReady = true
+          if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+          fallbackTimer = undefined
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeReady = false
+          scheduleFallback()
+        }
       })
-    const timer = window.setInterval(() => { if (!realtimeReady) void load(false) }, 5000)
-    return () => { window.clearInterval(timer); void client.removeChannel(channel) }
+    scheduleFallback()
+    return () => {
+      alive = false
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer)
+      void client.removeChannel(channel)
+    }
   }, [id, load])
   const normalizedMemberQuery = memberQuery.trim().toLowerCase()
   const visibleMembers = members.filter((member) => {

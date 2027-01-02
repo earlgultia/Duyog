@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), VitePWA({
-    registerType: 'prompt',
+    registerType: 'autoUpdate',
     includeAssets: ['praisely-app-icon-v5-192.png', 'praisely-app-icon-v5-512.png', 'praisely-app-icon-maskable-512.png', 'praisely-apple-touch-icon-v5.png'],
     manifest: {
       name: 'Praisely',

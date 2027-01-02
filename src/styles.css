@@ -1145,6 +1145,12 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
 /* Compact live-session lyrics on tablet and laptop landscape only. */
 @media (orientation:landscape) and (min-width:701px){
+  .member-display-top{box-sizing:border-box;height:auto;min-height:58px;flex:0 0 auto;align-items:center;flex-wrap:wrap;gap:7px 14px;padding:8px clamp(14px,2vw,28px)}
+  .member-display-top>.brand{flex:0 0 auto}
+  .member-display-status{box-sizing:border-box;flex:1 1 650px;min-width:0;justify-content:flex-end;flex-wrap:wrap;gap:4px 8px;overflow:visible}
+  .member-display-status>.button,.member-display-status>.display-orientation{flex:0 0 auto;min-height:34px;white-space:nowrap}
+  .member-display-status .transpose-step,.member-display-status .autoscroll-speed-control{min-width:30px;padding-inline:7px}
+  .member-display-status .transpose-current,.member-display-status .autoscroll-speed-value{white-space:nowrap}
   .session-page .session-stage{min-height:0}
   .session-page .host-preview{min-height:0;padding:clamp(8px,1.25vh,16px) 0}
   .session-page .session-stage>.host-preview>.current-slide{

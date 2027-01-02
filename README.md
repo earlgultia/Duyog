@@ -570,3 +570,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 301 mobile paste durability: song editing waits for draft hydration before becoming interactive, and a native capture-phase input listener serializes the live section DOM on every lyrics/chords input event. This preserves pasted text even if mobile backgrounding happens before React effects or controlled-state updates settle.
 
 - [x] Phase 302 pre-resume song draft hardening: editor recovery now waits for the current account and saved draft to hydrate before showing editable fields; lyrics/chords DOM input is captured synchronously before React handlers, then the latest local draft is reloaded on focus, page restore, and foreground return.
+
+- [x] Phase 303 PWA foreground refresh: when an installed app returns from the background, a waiting service-worker update is applied automatically. This makes deployed draft-recovery fixes reach resumed phones without leaving them on a stale prompted-update bundle.

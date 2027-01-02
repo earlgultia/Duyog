@@ -1173,10 +1173,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 
   .member-display-page{display:flex;height:100dvh;min-height:0;flex-direction:column;overflow:hidden}
   .member-display-top{flex:0 0 58px}
-  .member-display-content{box-sizing:border-box;display:flex;width:calc(100% - clamp(32px,5vw,72px));max-width:none;min-height:0;flex:1 1 auto;flex-direction:column;margin:0 auto;padding:clamp(12px,2vh,24px) 0 8px}
+  .member-display-content{box-sizing:border-box;display:flex;width:calc(100% - clamp(24px,3vw,48px));max-width:none;min-height:0;flex:1 1 auto;flex-direction:column;margin:0 auto;padding:clamp(8px,1.2vh,16px) 0 5px}
   .member-display-kicker{flex:0 0 auto}
   .member-display-content>.member-service-context{flex:0 0 auto;margin:5px 0 0}
-  .member-display-content>.current-slide{box-sizing:border-box;width:100%;max-width:none;min-height:0;flex:1 1 auto;overflow:hidden;margin:clamp(8px,1.2vh,14px) 0 0;padding:clamp(16px,2vw,30px) clamp(20px,2.6vw,42px)}
+  .member-display-content>.current-slide{box-sizing:border-box;width:100%;max-width:none;min-height:min(60dvh,520px);flex:1 1 auto;overflow:hidden;margin:clamp(5px,.8vh,10px) 0 0;padding:clamp(16px,2vw,30px) clamp(20px,2.6vw,42px)}
   .member-display-content>.current-slide>h1{margin:clamp(10px,1.5vh,18px) 0 8px;font-size:clamp(28px,min(3.8vw,5.3vh),58px)}
   .member-display-content>.current-slide>.slide-rule{margin:clamp(10px,1.3vh,16px) 0}
   .member-display-content>.current-slide>.chordpro-preview{font-size:min(var(--member-font-size,28px),var(--projector-lyrics-size,28px));line-height:1.25}
@@ -1188,8 +1188,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .member-display-content>.current-slide .chordpro-chord{min-height:1.12em;line-height:1.12}
   .member-display-content>.current-slide .chordpro-lyric{min-height:1.12em}
   .member-display-content>.private-note-panel{display:none}
-  .member-slide-details{flex:0 0 auto;margin-top:8px}
-  .member-display-footer{flex:0 0 auto;margin-top:10px;padding-top:8px}
+  .member-slide-details{flex:0 0 auto;margin-top:5px}
+  .member-display-footer{flex:0 0 auto;margin-top:6px;padding-top:6px}
   .private-note-panel{box-sizing:border-box;grid-template-columns:minmax(120px,.55fr) minmax(180px,1fr) auto;align-items:center;flex:0 0 auto;margin-top:6px;padding:7px 10px;gap:8px}
   .private-note-panel>div span{display:none}
   .private-note-panel textarea{box-sizing:border-box;height:36px;min-height:36px;padding:6px 8px;resize:none}

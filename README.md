@@ -560,3 +560,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 296 live participant reconnect load: membership access is checked immediately when a participant loses Realtime, then retried on a jittered 20-to-35-second cadence only while visible and online; offline clients wait for connectivity instead of polling.
 
 - [x] Phase 297 PWA update check efficiency: service-worker update checks are skipped while the app is hidden or offline, de-duplicated during overlapping focus/online events, and jittered across visible clients; returning to the app still triggers an immediate check.
+
+- [x] Phase 298 song editor background draft safety: song details, section names, and lyrics/chords autosave locally after a short debounce, and drafts flush immediately on app blur, backgrounding, or page hide so switching apps to copy material does not discard recent edits.

@@ -224,7 +224,7 @@ export function SongEditorPage() {
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
     const hasContent = Object.values(values).some(Boolean) || sections.some((section) => section.chordpro.trim())
-    const timeout = window.setTimeout(() => {
+    const flushDraft = () => {
       try {
         if (hasContent) {
           window.localStorage.setItem(draftKey, JSON.stringify({ values, sections, organizationId }))
@@ -236,8 +236,22 @@ export function SongEditorPage() {
       } catch {
         setDraftSaved(false)
       }
-    }, 450)
-    return () => window.clearTimeout(timeout)
+    }
+    const timeout = window.setTimeout(flushDraft, 120)
+    const flushWhenLeaving = () => {
+      window.clearTimeout(timeout)
+      flushDraft()
+    }
+    const flushWhenHidden = () => { if (document.visibilityState === 'hidden') flushDraft() }
+    window.addEventListener('pagehide', flushWhenLeaving)
+    window.addEventListener('blur', flushDraft)
+    document.addEventListener('visibilitychange', flushWhenHidden)
+    return () => {
+      window.clearTimeout(timeout)
+      window.removeEventListener('pagehide', flushWhenLeaving)
+      window.removeEventListener('blur', flushDraft)
+      document.removeEventListener('visibilitychange', flushWhenHidden)
+    }
   }, [authLoading, draftKey, draftReady, id, loading, organizationId, sections, user, values])
 
   useEffect(() => {

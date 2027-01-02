@@ -574,3 +574,5 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 303 PWA foreground refresh: when an installed app returns from the background, a waiting service-worker update is applied automatically. This makes deployed draft-recovery fixes reach resumed phones without leaving them on a stale prompted-update bundle.
 
 - [x] Phase 304 automatic installed-app updates: the service worker now uses automatic activation instead of waiting for a user to press Update now, so a new deployed recovery fix replaces the stale installed PWA bundle without manual update confirmation.
+
+- [x] Phase 305 redundant mobile song drafts: every immediate draft write is copied to both localStorage and sessionStorage, and restore selects the newest valid copy on startup and foreground return. A successful database save clears both copies; failure of either browser store no longer blocks the other.

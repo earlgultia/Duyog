@@ -196,19 +196,40 @@ export function SongEditorPage() {
   draftSnapshot.current = { values, sections, organizationId }
 
   const draftKey = user ? `praisely:song-draft:${user.id}:${id ?? 'new'}` : null
+  const sessionDraftKey = user ? `praisely:song-draft-session:${user.id}:${id ?? 'new'}` : null
   const legacyDraftKey = user ? `duyog:song-draft:${user.id}:${id ?? 'new'}` : null
+  function getLatestDraftRaw() {
+    const candidates: string[] = []
+    for (const [storage, key] of [[window.localStorage, draftKey], [window.sessionStorage, sessionDraftKey], [window.localStorage, legacyDraftKey]] as const) {
+      if (!key) continue
+      try {
+        const candidate = storage.getItem(key)
+        if (candidate) candidates.push(candidate)
+      } catch { /* One unavailable store should not block the other draft copy. */ }
+    }
+    return candidates.sort((left, right) => {
+      const timestamp = (raw: string) => {
+        try { return Number((JSON.parse(raw) as { savedAt?: unknown }).savedAt) || 0 } catch { return 0 }
+      }
+      return timestamp(right) - timestamp(left)
+    })[0] ?? null
+  }
   function persistDraftNow(snapshot = draftSnapshot.current) {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
     const hasContent = Object.values(snapshot.values).some(Boolean) || snapshot.sections.length > 1 || snapshot.sections.some((section) => section.chordpro.trim() || (section.name.trim() && section.name !== 'Verse 1'))
-    try {
-      if (hasContent) {
-        window.localStorage.setItem(draftKey, JSON.stringify(snapshot))
-        setDraftSaved(true)
-      } else {
-        window.localStorage.removeItem(draftKey)
-        setDraftSaved(false)
+    if (hasContent) {
+      const rawDraft = JSON.stringify({ ...snapshot, savedAt: Date.now() })
+      let saved = false
+      for (const [storage, key] of [[window.localStorage, draftKey], [window.sessionStorage, sessionDraftKey]] as const) {
+        if (!key) continue
+        try { storage.setItem(key, rawDraft); saved = true } catch { /* Keep trying the second device-side store. */ }
       }
-    } catch {
+      setDraftSaved(saved)
+    } else {
+      for (const [storage, key] of [[window.localStorage, draftKey], [window.sessionStorage, sessionDraftKey]] as const) {
+        if (!key) continue
+        try { storage.removeItem(key) } catch { /* Draft cleanup is best effort. */ }
+      }
       setDraftSaved(false)
     }
   }
@@ -242,7 +263,7 @@ export function SongEditorPage() {
     if (authLoading || (id && loading)) return
     if (!user || !draftKey) { setDraftReady(true); return }
     try {
-      const rawDraft = window.localStorage.getItem(draftKey) ?? (legacyDraftKey ? window.localStorage.getItem(legacyDraftKey) : null)
+      const rawDraft = getLatestDraftRaw()
       if (rawDraft) {
         const draft = JSON.parse(rawDraft) as { values?: Record<string, unknown>; sections?: unknown; organizationId?: unknown }
         if (draft.values && typeof draft.values === 'object' && Array.isArray(draft.sections)) {
@@ -251,7 +272,8 @@ export function SongEditorPage() {
           if (restoredSections.length) setSections(restoredSections)
           if (typeof draft.organizationId === 'string') setOrganizationId(draft.organizationId)
           setDraftSaved(true)
-          if (!window.localStorage.getItem(draftKey)) window.localStorage.setItem(draftKey, rawDraft)
+          try { window.localStorage.setItem(draftKey, rawDraft) } catch { /* Session copy remains available. */ }
+          try { if (sessionDraftKey) window.sessionStorage.setItem(sessionDraftKey, rawDraft) } catch { /* Local copy remains available. */ }
           if (legacyDraftKey) window.localStorage.removeItem(legacyDraftKey)
         }
       }
@@ -262,13 +284,13 @@ export function SongEditorPage() {
       } catch { /* Storage may be disabled by the browser. */ }
     }
     setDraftReady(true)
-  }, [authLoading, draftKey, id, legacyDraftKey, loading, user])
+  }, [authLoading, draftKey, id, legacyDraftKey, loading, sessionDraftKey, user])
 
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
     const restoreLatestDraft = () => {
       try {
-        const rawDraft = window.localStorage.getItem(draftKey)
+        const rawDraft = getLatestDraftRaw()
         if (!rawDraft) return
         const draft = JSON.parse(rawDraft) as { values?: Record<string, unknown>; sections?: unknown; organizationId?: unknown }
         if (!draft.values || typeof draft.values !== 'object' || !Array.isArray(draft.sections)) return
@@ -294,7 +316,7 @@ export function SongEditorPage() {
       window.removeEventListener('pageshow', restoreLatestDraft)
       document.removeEventListener('visibilitychange', restoreWhenVisible)
     }
-  }, [authLoading, draftKey, draftReady, loading, user])
+  }, [authLoading, draftKey, draftReady, loading, sessionDraftKey, user])
 
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
@@ -405,6 +427,7 @@ export function SongEditorPage() {
       if (saveError) { setError(saveError.message); return }
       if (!data) { setError('The song could not be opened after saving. Your draft is still available.'); return }
       if (draftKey) { try { window.localStorage.removeItem(draftKey) } catch { /* The database save already succeeded. */ } }
+      if (sessionDraftKey) { try { window.sessionStorage.removeItem(sessionDraftKey) } catch { /* The database save already succeeded. */ } }
       navigate(returnRoomId ? `/rooms/${returnRoomId}/playlist?${id ? 'refreshSong' : 'newSong'}=${encodeURIComponent(String(data))}` : `/songs/${data}`, { replace: true })
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save this song. Your draft is still available.')

@@ -39,6 +39,34 @@ function cueInstrumentMatch(template: Pick<CueTemplate,'name'>, role: string) {
   return normalizedRole.startsWith(cueName) || cueName.startsWith(normalizedRole) || normalizedRole.includes(cueName)
 }
 
+const cueTemplateCache = new Map<string, CueTemplate[]>()
+const cueTemplateRequests = new Map<string, Promise<CueTemplate[]>>()
+function cueTemplateKey(userId: string, organizationId: string | null) { return `${userId}:${organizationId ?? 'personal'}` }
+async function loadCueTemplates(userId: string, organizationId: string | null) {
+  const client = supabase
+  if (!client) return []
+  const key = cueTemplateKey(userId, organizationId)
+  const cached = cueTemplateCache.get(key)
+  if (cached) return cached
+  const pending = cueTemplateRequests.get(key)
+  if (pending) return pending
+  const request = (async () => {
+    const { data, error } = await client.from('worship_cue_templates')
+      .select('id,owner_id,organization_id,name,message,category,priority,default_target_type,requires_acknowledgment,expiration_seconds,is_system_template')
+      .eq('is_archived', false).order('is_system_template', { ascending: false }).order('name').limit(100)
+    if (error) throw error
+    const templates = (data ?? []) as CueTemplate[]
+    cueTemplateCache.set(key, templates)
+    return templates
+  })().finally(() => cueTemplateRequests.delete(key))
+  cueTemplateRequests.set(key, request)
+  return request
+}
+function cacheCueTemplate(userId: string, organizationId: string | null, template: CueTemplate) {
+  const key = cueTemplateKey(userId, organizationId)
+  cueTemplateCache.set(key, [template, ...(cueTemplateCache.get(key) ?? []).filter((item) => item.id !== template.id)])
+}
+
 async function loadSessionCues(sessionId: string) {
   if (!supabase) return { cues: [] as CueRow[], acknowledgments: [] as CueAck[] }
   const { error: expiryError } = await supabase.rpc('expire_live_worship_cues', { p_session_id: sessionId })
@@ -62,10 +90,10 @@ export function LiveCueController({ sessionId, organizationId, currentSong, curr
   const [targetUser, setTargetUser] = useState('')
   const [targetRole, setTargetRole] = useState('')
   const [templates, setTemplates] = useState<CueTemplate[]>([])
+  const [templatesLoading, setTemplatesLoading] = useState(true)
   const [templateQuery, setTemplateQuery] = useState('')
   const [cues, setCues] = useState<CueRow[]>([])
   const [acknowledgments, setAcknowledgments] = useState<CueAck[]>([])
-  const [loading, setLoading] = useState(false)
   const [sendingId, setSendingId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -78,27 +106,36 @@ export function LiveCueController({ sessionId, organizationId, currentSong, curr
   const [saveTemplate, setSaveTemplate] = useState<'none' | 'personal' | 'organization'>('none')
   const [showHistory, setShowHistory] = useState(false)
   const requestSequence = useRef(0)
+  useEffect(() => {
+    if (!user?.id) return
+    let cancelled = false
+    setTemplatesLoading(true)
+    void loadCueTemplates(user.id, organizationId)
+      .then((result) => { if (!cancelled) setTemplates(result) })
+      .catch((cause) => { if (!cancelled) setError(cueErrorMessage(cause, 'Cue presets could not be loaded.')) })
+      .finally(() => { if (!cancelled) setTemplatesLoading(false) })
+    return () => { cancelled = true }
+  }, [organizationId, user?.id])
   const activeParticipants = useMemo(() => participants.filter((participant) => !participant.left_at), [participants])
   const roles = useMemo(() => [...new Set(activeParticipants.map((participant) => participant.instrument_role?.trim()).filter((role): role is string => Boolean(role)))].sort((a, b) => a.localeCompare(b)), [activeParticipants])
-  const refresh = useCallback(async (withSpinner = false) => {
-    if (!supabase) return
+  const refresh = useCallback(async () => {
+    if (!supabase || !user?.id) return
     const request = ++requestSequence.current
-    if (withSpinner) setLoading(true)
     try {
-      const [cueResult, templateResult] = await Promise.all([
+      const [cueResult, loadedTemplates] = await Promise.all([
         loadSessionCues(sessionId),
-        supabase.from('worship_cue_templates').select('id,owner_id,organization_id,name,message,category,priority,default_target_type,requires_acknowledgment,expiration_seconds,is_system_template').eq('is_archived', false).order('is_system_template', { ascending: false }).order('name').limit(100),
+        loadCueTemplates(user.id, organizationId),
       ])
       if (request !== requestSequence.current) return
       setCues(cueResult.cues)
       setAcknowledgments(cueResult.acknowledgments)
-      if (!templateResult.error) setTemplates((templateResult.data ?? []) as CueTemplate[])
+      setTemplates(loadedTemplates)
       setError('')
     } catch (cause) {
-      if (request === requestSequence.current) setError(cause instanceof Error ? cause.message : 'Live cues could not be loaded.')
-    } finally { if (request === requestSequence.current) setLoading(false) }
-  }, [sessionId])
-  useEffect(() => { if (open) void refresh(true) }, [open, refresh])
+      if (request === requestSequence.current) setError(cueErrorMessage(cause, 'Live cues could not be loaded.'))
+    }
+  }, [organizationId, sessionId, user?.id])
+  useEffect(() => { if (open) void refresh() }, [open, refresh])
   useEffect(() => {
     const client = supabase
     if (!client || !user?.id || sessionEnded) return
@@ -154,6 +191,7 @@ export function LiveCueController({ sessionId, organizationId, currentSong, curr
         const organizationTemplate = saveTemplate === 'organization'
         const { data, error: templateError } = await supabase.from('worship_cue_templates').insert({ ...template, owner_id: organizationTemplate ? null : user?.id, organization_id: organizationTemplate ? organizationId : null, is_system_template: false }).select('id,owner_id,organization_id,name,message,category,priority,default_target_type,requires_acknowledgment,expiration_seconds,is_system_template').single()
         if (templateError) throw templateError
+        cacheCueTemplate(user?.id ?? '', organizationTemplate ? organizationId : null, data as CueTemplate)
         setTemplates((existing) => [data as CueTemplate, ...existing])
         if (!await sendCue(data as CueTemplate)) return
       } else if (!await sendCue(template)) return
@@ -171,7 +209,10 @@ export function LiveCueController({ sessionId, organizationId, currentSong, curr
     if (!supabase || template.is_system_template || template.owner_id !== user?.id && !template.organization_id) return
     const { error: archiveError } = await supabase.from('worship_cue_templates').update({ is_archived: true }).eq('id', template.id)
     if (archiveError) setError(archiveError.message)
-    else setTemplates((existing) => existing.filter((item) => item.id !== template.id))
+    else {
+      cueTemplateCache.delete(cueTemplateKey(user?.id ?? '', organizationId))
+      setTemplates((existing) => existing.filter((item) => item.id !== template.id))
+    }
   }
   if (!canManage && !canCancel) return null
   return <section className={`live-cue-controller${open ? ' is-open' : ''}`} aria-label="Live worship cues">
@@ -188,7 +229,7 @@ export function LiveCueController({ sessionId, organizationId, currentSong, curr
       <div className="live-cue-categories" role="tablist" aria-label="Cue category">{categories.map((item) => <button type="button" role="tab" aria-selected={category === item.id} className={category === item.id ? 'is-active' : ''} key={item.id} onClick={() => setCategory(item.id)}>{item.label}</button>)}</div>
       <label className="live-cue-search"><Search size={13} /><input value={templateQuery} onChange={(event) => setTemplateQuery(event.target.value)} placeholder="Find a cue" aria-label="Search cue templates" /></label>
       {error && <p className="live-cue-error" role="alert">{error}</p>}{notice && <p className="live-cue-success" role="status"><Check size={13} /> {notice}</p>}
-      {loading ? <p className="live-cue-empty">Loading cues…</p> : <div className="live-cue-quick-grid">{visibleTemplates.map((template) => { const cueTarget = targetManuallyChosen ? target : template.default_target_type; const matchingRole = targetRole || roles.find((role) => cueInstrumentMatch(template, role)) || ''; return <div className={`live-cue-quick${template.priority}`} key={template.id}><button type="button" disabled={!canManage || Boolean(sendingId) || sessionEnded || cueTarget !== 'everyone' && !canTarget || (cueTarget === 'individual' && !targetUser) || (cueTarget === 'instrument' && !matchingRole)} onClick={() => void sendCue(template, cueTarget)}><span>{template.priority === 'critical' ? <CircleAlert size={14} /> : template.priority === 'important' ? <Bell size={14} /> : <Zap size={14} />}</span><b>{sendingId === template.id ? 'Sending…' : template.name}</b></button>{!template.is_system_template && canManage && <button type="button" className="live-cue-archive" aria-label={`Archive ${template.name}`} onClick={() => void archiveTemplate(template)}><X size={12} /></button>}</div> })}</div>}
+      {templatesLoading && !templates.length ? <p className="live-cue-empty">Loading premade cues…</p> : visibleTemplates.length ? <div className="live-cue-quick-grid">{visibleTemplates.map((template) => { const cueTarget = targetManuallyChosen ? target : template.default_target_type; const matchingRole = targetRole || roles.find((role) => cueInstrumentMatch(template, role)) || ''; return <div className={`live-cue-quick${template.priority}`} key={template.id}><button type="button" disabled={!canManage || Boolean(sendingId) || sessionEnded || cueTarget !== 'everyone' && !canTarget || (cueTarget === 'individual' && !targetUser) || (cueTarget === 'instrument' && !matchingRole)} onClick={() => void sendCue(template, cueTarget)}><span>{template.priority === 'critical' ? <CircleAlert size={14} /> : template.priority === 'important' ? <Bell size={14} /> : <Zap size={14} />}</span><b>{sendingId === template.id ? 'Sending…' : template.name}</b></button>{!template.is_system_template && canManage && <button type="button" className="live-cue-archive" aria-label={`Archive ${template.name}`} onClick={() => void archiveTemplate(template)}><X size={12} /></button>}</div> })}</div> : <p className="live-cue-empty">No cues in this category match your search.</p>}
       {canManage && <button type="button" className="live-cue-custom-toggle" aria-expanded={customOpen} onClick={() => setCustomOpen((value) => !value)}><Plus size={14} /> Create a custom cue</button>}
       {customOpen && <form className="live-cue-custom-form" onSubmit={(event) => void saveCustomCue(event)}><label>Title<input maxLength={60} required value={customTitle} onChange={(event) => setCustomTitle(event.target.value)} placeholder="e.g. Guitar swell" /></label><label>Instruction<textarea maxLength={240} value={customMessage} onChange={(event) => setCustomMessage(event.target.value)} placeholder="Give your team a clear direction" /></label><div className="live-cue-custom-options"><label>Priority<select value={customPriority} onChange={(event) => setCustomPriority(event.target.value as CuePriority)}><option value="normal">Normal</option><option value="important">Important</option><option value="critical">Critical</option></select></label><label>Expires<select value={customExpiration} onChange={(event) => setCustomExpiration(event.target.value)}><option value="">No expiry</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="180">3 minutes</option></select></label></div><label className="live-cue-checkbox"><input type="checkbox" checked={customAck} onChange={(event) => setCustomAck(event.target.checked)} /> Request acknowledgment</label><label className="live-cue-save-template">Save for reuse<select value={saveTemplate} onChange={(event) => setSaveTemplate(event.target.value as 'none'|'personal'|'organization')}><option value="none">Do not save</option><option value="personal">My reusable cues</option>{organizationId && <option value="organization">Organization cues</option>}</select></label><button type="submit" className="button button-primary" disabled={Boolean(sendingId) || sessionEnded || !audienceIsValid}><Send size={14} /> Send custom cue</button></form>}
       <section className="live-cue-active-list"><header><b>Active cues</b><span>{liveCues.length} active · {pendingAcks} awaiting acknowledgment</span></header>{liveCues.length ? liveCues.slice(0, 5).map((cue) => <article className={`live-cue-history-row priority-${cue.priority}`} key={cue.id}><div><b>{cue.title}</b><p>{cue.message || targetNames[cue.target_type]} · {targetNames[cue.target_type]}</p><small><Clock3 size={11} /> {new Date(cue.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}{cue.requires_acknowledgment ? ` · ${acknowledgments.filter((ack) => ack.cue_id === cue.id).length} acknowledged` : ''}</small></div>{canCancel && <button type="button" disabled={Boolean(sendingId)} onClick={() => void cancelCue(cue)} aria-label={`Cancel ${cue.title}`}>{sendingId === cue.id ? '…' : <X size={14} />}</button>}</article>) : <p className="live-cue-empty">No active cues right now.</p>}</section>

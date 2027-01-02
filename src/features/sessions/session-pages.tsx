@@ -437,6 +437,7 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [optimisticPosition, setOptimisticPosition] = useState<{ songPosition: number; sectionPosition: number; revision: number } | null>(null)
+  const queuedPosition = useRef<{ songPosition: number; sectionPosition: number; status?: PresentationState['status'] } | null>(null)
   useEffect(() => {
     if (optimisticPosition && bundle.state.revision > optimisticPosition.revision) setOptimisticPosition(null)
   }, [bundle.state.revision, optimisticPosition])
@@ -448,9 +449,14 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
 
   async function change(songPosition: number, sectionPosition: number, status?: PresentationState['status']) {
     if (!navigator.onLine) { setError('You are offline. Slide controls will be available when your connection returns.'); return }
-    if (!supabase || pending || songPosition < 0 || songPosition >= bundle.songs.length) return
+    if (!supabase || songPosition < 0 || songPosition >= bundle.songs.length) return
     const targetSong = bundle.songs[songPosition]
     if (!targetSong) return
+    if (pending) {
+      queuedPosition.current = { songPosition, sectionPosition, status }
+      setOptimisticPosition({ songPosition, sectionPosition, revision: bundle.state.revision })
+      return
+    }
     setPending(true); setError('')
     setOptimisticPosition({ songPosition, sectionPosition, revision: bundle.state.revision })
     try {
@@ -479,6 +485,9 @@ function useSessionControls(bundle: SessionBundle, reload: () => Promise<void>, 
       setError(changeError instanceof Error ? changeError.message : 'Could not update the live slide. Check your connection and try again.')
     } finally {
       setPending(false)
+      const queued = queuedPosition.current
+      queuedPosition.current = null
+      if (queued) window.setTimeout(() => { void change(queued.songPosition, queued.sectionPosition, queued.status) }, 0)
     }
   }
 
@@ -935,11 +944,28 @@ export function MemberDisplayPage() {
   }
   useEffect(() => {
     if (!displayPreferences.autoScroll) return
-    const timer = window.setInterval(() => {
-      const bottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
-      if (!bottom) window.scrollBy({ top: displayPreferences.autoScrollSpeed / 10, behavior: 'instant' })
-    }, 100)
-    return () => window.clearInterval(timer)
+    let frame = 0
+    let previousTime = 0
+    const step = (time: number) => {
+      if (document.visibilityState !== 'visible') { previousTime = 0; frame = 0; return }
+      if (previousTime) {
+        const elapsed = Math.min(100, time - previousTime)
+        const bottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
+        if (!bottom) window.scrollBy({ top: displayPreferences.autoScrollSpeed * elapsed / 1000, behavior: 'instant' })
+      }
+      previousTime = time
+      frame = window.requestAnimationFrame(step)
+    }
+    const start = () => {
+      if (document.visibilityState === 'visible' && !frame) frame = window.requestAnimationFrame(step)
+      else if (document.visibilityState !== 'visible' && frame) { window.cancelAnimationFrame(frame); frame = 0; previousTime = 0 }
+    }
+    start()
+    document.addEventListener('visibilitychange', start)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', start)
+    }
   }, [displayPreferences.autoScroll, displayPreferences.autoScrollSpeed, bundle?.state.revision])
   useEffect(() => {
     const wakeNavigator = navigator as NavigatorWithWakeLock

@@ -582,3 +582,13 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 - [x] Phase 307 mobile editor resume position: adding or restoring sections scrolls the final section into view, so a mobile browser restoring the app does not leave the user at the top of a long editor and make the unsaved section appear missing.
 
 - [x] Phase 308 mobile background DOM flush: page hide, before-unload, browser freeze, and visibility-hidden handlers now read the live section inputs and textareas directly before writing both draft stores, capturing pasted content even when React state has not committed yet.
+
+- [x] Phase 309 song editor save-state clarity: the footer now distinguishes a locally saved draft from a published song, including for existing-song edits, and tells the user to tap Save song to publish changes.
+
+- [x] Phase 310 song draft workspace scope: unsaved new songs now get separate device drafts for each room and organization context, preventing a song started from one workspace from overwriting another; prior general drafts are migrated into the current context on recovery.
+
+- [x] Phase 311 song draft storage feedback: storage access itself is now guarded before reads and writes, and the editor clearly warns if neither local nor session storage can keep an unsaved draft.
+
+- [x] Phase 312 live display auto-scroll: scrolling now uses elapsed-time animation frames at the configured pixel-per-second speed and pauses while the page is hidden, replacing the fixed 100 ms timer.
+
+- [x] Phase 313 live slide tap queue: rapid Next/Previous actions during an in-flight presentation write now retain the latest requested slide and send it after the current revision resolves, avoiding dropped taps and overlapping database mutations.

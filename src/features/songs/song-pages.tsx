@@ -188,6 +188,7 @@ export function SongEditorPage() {
   const [saving, setSaving] = useState(false)
   const [draftReady, setDraftReady] = useState(false)
   const [draftSaved, setDraftSaved] = useState(false)
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false)
   const [error, setError] = useState('')
   const [showPreview, setShowPreview] = useState(true)
   const [sectionToDelete, setSectionToDelete] = useState<number | null>(null)
@@ -201,14 +202,19 @@ export function SongEditorPage() {
     }, 120)
   }
 
-  const draftKey = user ? `praisely:song-draft:${user.id}:${id ?? 'new'}` : null
-  const sessionDraftKey = user ? `praisely:song-draft-session:${user.id}:${id ?? 'new'}` : null
+  const draftScope = id ? id : `new:${returnRoomId ?? 'library'}:${organizationId ?? 'personal'}`
+  const draftKey = user ? `praisely:song-draft:${user.id}:${draftScope}` : null
+  const sessionDraftKey = user ? `praisely:song-draft-session:${user.id}:${draftScope}` : null
+  const priorDraftKey = user ? `praisely:song-draft:${user.id}:${id ?? 'new'}` : null
+  const priorSessionDraftKey = user ? `praisely:song-draft-session:${user.id}:${id ?? 'new'}` : null
   const legacyDraftKey = user ? `duyog:song-draft:${user.id}:${id ?? 'new'}` : null
   function getLatestDraftRaw() {
     const candidates: string[] = []
-    for (const [storage, key] of [[window.localStorage, draftKey], [window.sessionStorage, sessionDraftKey], [window.localStorage, legacyDraftKey]] as const) {
+    const stores = [['local', draftKey], ['session', sessionDraftKey], ['local', priorDraftKey], ['session', priorSessionDraftKey], ['local', legacyDraftKey]] as const
+    for (const [store, key] of stores) {
       if (!key) continue
       try {
+        const storage = store === 'local' ? window.localStorage : window.sessionStorage
         const candidate = storage.getItem(key)
         if (candidate) candidates.push(candidate)
       } catch { /* One unavailable store should not block the other draft copy. */ }
@@ -226,17 +232,26 @@ export function SongEditorPage() {
     if (hasContent) {
       const rawDraft = JSON.stringify({ ...snapshot, savedAt: Date.now() })
       let saved = false
-      for (const [storage, key] of [[window.localStorage, draftKey], [window.sessionStorage, sessionDraftKey]] as const) {
+      for (const [store, key] of [['local', draftKey], ['session', sessionDraftKey]] as const) {
         if (!key) continue
-        try { storage.setItem(key, rawDraft); saved = true } catch { /* Keep trying the second device-side store. */ }
+        try {
+          const storage = store === 'local' ? window.localStorage : window.sessionStorage
+          storage.setItem(key, rawDraft)
+          saved = true
+        } catch { /* Keep trying the second device-side store. */ }
       }
       setDraftSaved(saved)
+      setDraftSaveFailed(!saved)
     } else {
-      for (const [storage, key] of [[window.localStorage, draftKey], [window.sessionStorage, sessionDraftKey]] as const) {
+      for (const [store, key] of [['local', draftKey], ['session', sessionDraftKey]] as const) {
         if (!key) continue
-        try { storage.removeItem(key) } catch { /* Draft cleanup is best effort. */ }
+        try {
+          const storage = store === 'local' ? window.localStorage : window.sessionStorage
+          storage.removeItem(key)
+        } catch { /* Draft cleanup is best effort. */ }
       }
       setDraftSaved(false)
+      setDraftSaveFailed(false)
     }
   }
   function updateSections(update: (current: SectionDraft[]) => SectionDraft[]) {
@@ -297,8 +312,11 @@ export function SongEditorPage() {
           setValues(restoredValues)
           setOrganizationId(restoredOrganizationId)
           setDraftSaved(true)
+          setDraftSaveFailed(false)
           try { window.localStorage.setItem(draftKey, rawDraft) } catch { /* Session copy remains available. */ }
           try { if (sessionDraftKey) window.sessionStorage.setItem(sessionDraftKey, rawDraft) } catch { /* Local copy remains available. */ }
+          if (priorDraftKey && priorDraftKey !== draftKey) window.localStorage.removeItem(priorDraftKey)
+          if (priorSessionDraftKey && priorSessionDraftKey !== sessionDraftKey) window.sessionStorage.removeItem(priorSessionDraftKey)
           if (legacyDraftKey) window.localStorage.removeItem(legacyDraftKey)
         }
       }
@@ -309,7 +327,7 @@ export function SongEditorPage() {
       } catch { /* Storage may be disabled by the browser. */ }
     }
     setDraftReady(true)
-  }, [authLoading, draftKey, id, legacyDraftKey, loading, sessionDraftKey, user])
+  }, [authLoading, draftKey, id, legacyDraftKey, loading, priorDraftKey, priorSessionDraftKey, sessionDraftKey, user])
 
   useEffect(() => {
     if (authLoading || loading || !user || !draftKey || !draftReady) return
@@ -330,6 +348,7 @@ export function SongEditorPage() {
         setSections(restoredSections)
         setOrganizationId(restoredOrganizationId)
         setDraftSaved(true)
+        setDraftSaveFailed(false)
         keepSectionVisible(activeSectionIndex)
       } catch {
         // Keep the current editor state if local storage is temporarily unavailable.
@@ -471,7 +490,7 @@ export function SongEditorPage() {
   return <main className="song-page"><SongTopbar><Link className="topbar-cancel" to={editorCancelPath}>{returnRoomId ? 'Back to playlist' : 'Cancel'}</Link></SongTopbar><div className="song-content editor-content"><Link className="song-back" to={editorCancelPath}><ArrowLeft size={14} /> {returnRoomId ? 'Back to playlist' : id ? 'Back to song' : 'Song library'}</Link><div className="editor-title-row"><div><p className="eyebrow"><span className="eyebrow-dot" /> SONG EDITOR</p><h1>{id ? 'Edit song' : 'Add a song'}</h1><p className="song-subtitle">Keep the words and changes organized for your team.</p></div><button className="button button-secondary preview-toggle" type="button" onClick={() => setShowPreview(!showPreview)}>{showPreview ? 'Hide preview' : 'Show preview'}</button></div>
     <form className="song-editor-form" onSubmit={save} noValidate><section className="editor-panel"><div className="panel-heading"><div><span className="panel-step">01</span><h2>Song details</h2></div><span>About this song</span></div><div className="editor-fields"><label className="editor-field field-wide"><span>Song title <b>*</b></span><input value={values.title} onChange={(event) => change('title', event.target.value)} placeholder="e.g. Song title" /></label><label className="editor-field"><span>Artist</span><input value={values.artist} onChange={(event) => change('artist', event.target.value)} placeholder="Artist or group" /></label><label className="editor-field"><span>Composer</span><input value={values.composer} onChange={(event) => change('composer', event.target.value)} placeholder="Songwriter" /></label><label className="editor-field song-key-field"><span>Song key</span><select value={values.originalKey} onChange={(event) => changeSongKey(event.target.value)}><option value="">Select key</option>{values.originalKey && !songKeyChoices.includes(values.originalKey) && <option value={values.originalKey}>{values.originalKey}</option>}<optgroup label="Major">{majorSongKeys.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup><optgroup label="Minor">{minorSongKeys.map((key) => <option key={key} value={key}>{key}</option>)}</optgroup></select><small>{values.originalKey ? 'Choose a new key to transpose chords in every section.' : 'Set the current key first; later key changes transpose every section.'}</small></label><label className="editor-field"><span>Tempo (BPM)</span><input type="number" min="1" max="400" value={values.bpm} onChange={(event) => change('bpm', event.target.value)} placeholder="e.g. 72" /></label><label className="editor-field"><span>Time signature</span><input value={values.timeSignature} onChange={(event) => change('timeSignature', event.target.value)} placeholder="4/4" /></label><label className="editor-field"><span>Genre</span><input value={values.genre} onChange={(event) => change('genre', event.target.value)} placeholder="Worship, praise…" /></label><label className="editor-field field-wide"><span>Description</span><textarea rows={2} value={values.description} onChange={(event) => change('description', event.target.value)} placeholder="Optional notes about this arrangement" /></label><label className="editor-field field-wide"><span>Copyright information</span><input value={values.copyrightInfo} onChange={(event) => change('copyrightInfo', event.target.value)} placeholder="Copyright owner or license details" /></label></div></section>
     <section className="editor-panel"><div className="panel-heading"><div><span className="panel-step">02</span><h2>Song sections</h2></div><button type="button" className="section-add" onClick={() => updateSections((current) => [...current, { name: `Section ${current.length + 1}`, chordpro: '' }])}><Plus size={14} /> Add section</button></div><p className="panel-help">Add lyrics and chords with ChordPro notation, like <code>[G]Amazing grace</code>. Sections become individual slides later.</p><div className="section-editor-list">{sections.map((section, index) => <article className="section-editor-card" key={index} draggable onDragStart={() => { dragIndex.current = index }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); dropSection(index) }}><div className="section-editor-header"><span className="section-number">{String(index + 1).padStart(2, '0')}</span><input aria-label={`Section ${index + 1} name`} value={section.name} onChange={(event) => changeSection(index, 'name', event.target.value)} /><div className="section-order"><button type="button" aria-label="Move section up" disabled={index === 0} onClick={() => moveSection(index, -1)}><ChevronUp size={15} /></button><button type="button" aria-label="Move section down" disabled={index === sections.length - 1} onClick={() => moveSection(index, 1)}><ChevronDown size={15} /></button></div><button type="button" className="icon-action" aria-label="Duplicate section" onClick={() => updateSections((current) => [...current.slice(0, index + 1), { ...current[index]! }, ...current.slice(index + 1)])}><Copy size={14} /></button><button type="button" className="icon-action danger-action" aria-label="Delete section" disabled={sections.length === 1} onClick={() => setSectionToDelete(index)}><Trash2 size={14} /></button></div><div className={`section-editor-body ${showPreview ? '' : 'no-preview'}`}><label className="editor-field lyrics-field"><span>Lyrics + chords</span><textarea rows={5} value={section.chordpro} onChange={(event) => changeSection(index, 'chordpro', event.target.value)} placeholder={'[G]Amazing grace how [D]sweet the sound\nThat [G]saved a wretch like [C]me'} /></label>{showPreview && <div className="section-preview"><span className="preview-label">PREVIEW</span>{section.chordpro ? <ChordProPreview text={section.chordpro} /> : <p className="preview-empty">Your section preview will show here.</p>}</div>}</div></article>)}</div></section>
-    {error && <SongError message={error} />}<div className="editor-footer"><span>{id ? 'Changes save to your song library.' : draftSaved ? 'Draft saved on this device.' : 'Draft autosaves on this device.'}</span><div><Link className="topbar-cancel" to={editorCancelPath}>{returnRoomId ? 'Back to playlist' : 'Cancel'}</Link><button className="button button-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={16} /> : null} Save song <ArrowUpRight size={15} /></button></div></div></form>{sectionToDelete !== null && <SongSectionRemovalDialog section={sections[sectionToDelete]!} onCancel={() => setSectionToDelete(null)} onConfirm={confirmRemoveSection} />}</div></main>
+    {error && <SongError message={error} />}<div className="editor-footer"><span role={draftSaveFailed ? 'alert' : undefined} className={draftSaveFailed ? 'draft-save-warning' : undefined}>{draftSaveFailed ? 'Draft could not be saved on this device. Keep Praisely open or copy your work before leaving.' : draftSaved ? 'Draft saved on this device. Tap Save song to publish these changes.' : 'Draft autosaves on this device while you work.'}</span><div><Link className="topbar-cancel" to={editorCancelPath}>{returnRoomId ? 'Back to playlist' : 'Cancel'}</Link><button className="button button-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={16} /> : null} Save song <ArrowUpRight size={15} /></button></div></div></form>{sectionToDelete !== null && <SongSectionRemovalDialog section={sections[sectionToDelete]!} onCancel={() => setSectionToDelete(null)} onConfirm={confirmRemoveSection} />}</div></main>
 }
 
 function SongSectionRemovalDialog({ section, onCancel, onConfirm }: { section: SectionDraft; onCancel: () => void; onConfirm: () => void }) {

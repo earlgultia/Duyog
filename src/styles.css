@@ -1354,3 +1354,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .member-live-cue-ack{margin-left:44px}
 }
 @media(max-height:520px) and (min-width:761px){.live-cue-panel{top:calc(58px + env(safe-area-inset-top));max-height:calc(100dvh - 68px - env(safe-area-inset-top))}}
+
+/* Separate the ended-session recap from its wrapped action buttons on phones. */
+@media(max-width:650px){.session-page .session-review-summary{margin-top:14px}.session-page .session-stage>.session-review-controls{position:static;bottom:auto;z-index:auto;margin-top:12px}}

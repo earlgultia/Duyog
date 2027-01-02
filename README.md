@@ -571,8 +571,10 @@ The repository includes `vercel.json` and `public/_redirects` for SPA route fall
 
 - [x] Phase 302 pre-resume song draft hardening: editor recovery now waits for the current account and saved draft to hydrate before showing editable fields; lyrics/chords DOM input is captured synchronously before React handlers, then the latest local draft is reloaded on focus, page restore, and foreground return.
 
-- [x] Phase 303 PWA foreground refresh: when an installed app returns from the background, a waiting service-worker update is applied automatically. This makes deployed draft-recovery fixes reach resumed phones without leaving them on a stale prompted-update bundle.
+- [x] Phase 303 PWA foreground refresh check: returning to the app checks for a service-worker update without interrupting the current screen.
 
-- [x] Phase 304 automatic installed-app updates: the service worker now uses automatic activation instead of waiting for a user to press Update now, so a new deployed recovery fix replaces the stale installed PWA bundle without manual update confirmation.
+- [x] Phase 304 manual installed-app updates: a detected service-worker update waits for the user to press Update now; backgrounding or resuming the app does not automatically reload it.
 
 - [x] Phase 305 redundant mobile song drafts: every immediate draft write is copied to both localStorage and sessionStorage, and restore selects the newest valid copy on startup and foreground return. A successful database save clears both copies; failure of either browser store no longer blocks the other.
+
+- [x] Phase 306 song editor continuity: update prompts remain user-controlled so background app switching cannot trigger a service-worker-driven editor reload; the current song draft remains saved independently in localStorage and sessionStorage.

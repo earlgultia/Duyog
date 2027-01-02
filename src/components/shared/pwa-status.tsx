@@ -5,7 +5,6 @@ export function PwaStatus() {
   const [online, setOnline] = useState(navigator.onLine)
   const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined)
   const updateCheckInFlight = useRef(false)
-  const wasBackgrounded = useRef(false)
   const checkForUpdate = useCallback(() => {
     const registration = registrationRef.current
     if (!registration || updateCheckInFlight.current || !navigator.onLine) return
@@ -35,12 +34,7 @@ export function PwaStatus() {
       if (document.visibilityState === 'visible') {
         checkForUpdate()
         scheduleCheck()
-        if (wasBackgrounded.current && needRefresh) {
-          wasBackgrounded.current = false
-          void updateServiceWorker(true)
-        }
       } else {
-        wasBackgrounded.current = true
         window.clearTimeout(timer)
       }
     }
@@ -59,13 +53,7 @@ export function PwaStatus() {
       window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [checkForUpdate, needRefresh, updateServiceWorker])
-
-  useEffect(() => {
-    if (!needRefresh || !wasBackgrounded.current || document.visibilityState !== 'visible') return
-    wasBackgrounded.current = false
-    void updateServiceWorker(true)
-  }, [needRefresh, updateServiceWorker])
+  }, [checkForUpdate])
 
   if (online && !needRefresh) return null
   return <aside className="pwa-status" role="status">
